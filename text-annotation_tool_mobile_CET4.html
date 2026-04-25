@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>文本标注工具 - Mobile CET4 v7</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            line-height: 1.6; color: #333; background: #f8f9fa;
+            padding-bottom: 100px; 
+        }
+        .container { max-width: 800px; margin: 0 auto; padding: 12px; }
+        
+        /* 首页样式 */
+        header { background: #fff; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); margin-bottom: 16px; }
+        h1 { font-size: 22px; color: #1a1a1a; margin-bottom: 20px; text-align: center; }
+        
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .section-title { font-size: 14px; font-weight: 700; color: #666; }
+        .edit-toggle-btn { font-size: 12px; color: #007aff; background: #f0f7ff; padding: 4px 10px; border-radius: 6px; font-weight: 600; }
+        
+        #promptContainer { display: none; margin-bottom: 16px; }
+        #promptContainer.show { display: block; }
+
+        textarea { width: 100%; padding: 12px; border: 1px solid #e0e0e0; border-radius: 10px; font-size: 16px; background: #fafafa; transition: border 0.2s; font-family: inherit; }
+        textarea:focus { border-color: #007aff; outline: none; background: #fff; }
+        
+        .btn-primary { background: #007aff; color: white; width: 100%; height: 50px; font-size: 17px; margin-top: 12px; }
+        .btn-outline { background: #f0f0f0; color: #444; padding: 8px 16px; font-size: 14px; }
+        button { border: none; border-radius: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; touch-action: manipulation; }
+        button:active { transform: scale(0.98); opacity: 0.9; }
+
+        /* 阅读区 */
+        .reading-card { background: #fff; padding: 20px 16px; border-radius: 16px; box-shadow: 0 2px 12px rgba(0,0,0,0.04); min-height: 500px; }
+        .text-content { font-size: 19px; line-height: 1.9; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+        
+        /* 标注样式 */
+        .highlight { cursor: pointer; border-radius: 4px; padding: 1px 0; -webkit-tap-highlight-color: transparent; }
+        .highlight-vocab { background: rgba(255, 193, 7, 0.35); border-bottom: 2px solid #ffc107; }
+        .highlight-phrase { background: rgba(23, 162, 184, 0.25); border-bottom: 2px solid #17a2b8; }
+        .highlight-sentence { background: rgba(40, 167, 69, 0.2); border-bottom: 2px solid #28a745; }
+
+        /* 底部工具栏 */
+        .bottom-toolbar {
+            position: fixed; bottom: 0; left: 0; right: 0; 
+            background: rgba(255, 255, 255, 0.98); 
+            backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border-top: 1px solid #eee; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+            z-index: 1000; box-shadow: 0 -5px 20px rgba(0,0,0,0.1);
+            display: none; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .bottom-toolbar.show { display: block; transform: translateY(0); }
+        .toolbar-inner { max-width: 800px; margin: 0 auto; display: flex; gap: 8px; }
+        
+        .type-btn { flex: 1; height: 46px; border-radius: 10px; font-size: 14px; color: white; }
+        .type-vocab { background: #ffc107; color: #000; }
+        .type-phrase { background: #17a2b8; }
+        .type-sentence { background: #28a745; }
+        .type-cancel { background: #f0f0f0; color: #666; flex: 0.4; }
+
+        /* 统计栏 */
+        .stats-bar { display: flex; gap: 12px; font-size: 12px; color: #888; padding: 0 4px; }
+        .stats-bar b { color: #333; }
+
+        /* Action Sheet & Modals */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2000;
+            display: none; align-items: flex-end;
+        }
+        .modal-overlay.show { display: flex; }
+        .sheet-content { background: #fff; width: 100%; border-radius: 20px 20px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+        .sheet-btn { width: 100%; padding: 16px; text-align: center; font-size: 17px; border-bottom: 1px solid #f5f5f5; background: none; border-radius: 0; }
+        .sheet-btn.danger { color: #ff3b30; }
+
+        /* 兜底复制弹窗 */
+        .copy-modal-content {
+            background: #fff; width: 90%; max-width: 500px; border-radius: 16px; margin: auto;
+            padding: 20px; display: flex; flex-direction: column; max-height: 80vh;
+        }
+        
+        #toast {
+            position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.85); color: white; padding: 10px 20px;
+            border-radius: 25px; font-size: 14px; z-index: 3000; display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- 兜底手动复制弹窗 -->
+<div class="modal-overlay" id="manualCopyModal" style="align-items: center; justify-content: center;">
+    <div class="copy-modal-content">
+        <div style="font-weight: 700; margin-bottom: 12px; text-align: center; font-size: 16px;">复制失败，请手动全选复制</div>
+        <div style="font-size: 12px; color: #999; margin-bottom: 8px; text-align: center;">由于 iOS 浏览器限制，请长按下方文本并选择“全选”->“复制”</div>
+        <textarea id="manualCopyText" style="flex: 1; min-height: 200px; font-size: 14px; margin-bottom: 16px; background: #f9f9f9;" readonly></textarea>
+        <button class="btn-primary" style="margin-top: 0;" onpointerdown="closeManualCopy()">完成</button>
+    </div>
+</div>
+
+<div class="container">
+    <!-- 首页编辑区 -->
+    <header id="homeScreen">
+        <h1>📝 文本标注私教</h1>
+        
+        <div style="margin-bottom: 20px;">
+            <div class="section-header">
+                <span class="section-title">🤖 AI 提示词前缀 (CET-4)</span>
+                <button class="edit-toggle-btn" onpointerdown="togglePromptEditor()">✏️ 编辑</button>
+            </div>
+            <div id="promptContainer">
+                <textarea id="promptInput" style="min-height: 120px; font-size: 14px;" placeholder="配置你的 AI 角色和输出要求..."></textarea>
+            </div>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <span class="section-title">📄 待标注文本</span>
+            <textarea id="textInput" style="min-height: 180px;" placeholder="在此粘贴阅读材料..."></textarea>
+        </div>
+
+        <button class="btn-primary" onpointerdown="loadText()">开始阅读并标注</button>
+        
+        <div style="display: flex; justify-content: center; gap: 20px; margin-top: 16px;">
+            <label style="font-size: 14px; color: #666; display: flex; align-items: center; gap: 6px;">
+                <input type="checkbox" id="batchMode" checked> 🚀 批量标注
+            </label>
+            <button class="btn-outline" style="border-radius: 8px;" onpointerdown="clearAll()">清空全部数据</button>
+        </div>
+    </header>
+
+    <!-- 阅读区 -->
+    <div id="readingArea" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <button class="btn-outline" onpointerdown="backToHome()">← 返回修改</button>
+            <div class="stats-bar">
+                <span>🟡 <b id="statVocab">0</b></span>
+                <span>🔵 <b id="statPhrase">0</b></span>
+                <span>🟢 <b id="statSentence">0</b></span>
+                <span><b id="statCoverage">0%</b></span>
+            </div>
+        </div>
+
+        <div class="reading-card">
+            <div id="textContent" class="text-content"></div>
+        </div>
+        
+        <div style="margin-top: 20px; display: flex; gap: 10px;">
+            <button class="btn-primary" style="margin-top:0; flex:1" onpointerdown="copyAllForAI()">📋 复制 AI 提问</button>
+            <button class="btn-outline" style="flex:1; height: 50px; border-radius: 12px;" onpointerdown="downloadTxt()">💾 导出 TXT</button>
+        </div>
+    </div>
+</div>
+
+<!-- 底部工具栏 -->
+<div class="bottom-toolbar" id="bottomToolbar">
+    <div class="toolbar-inner">
+        <button class="type-btn type-vocab" onpointerdown="confirmAnnotate('vocab')">🟡 生词</button>
+        <button class="type-btn type-phrase" onpointerdown="confirmAnnotate('phrase')">🔵 词组</button>
+        <button class="type-btn type-sentence" onpointerdown="confirmAnnotate('sentence')">🟢 句子</button>
+        <button class="type-btn type-cancel" onpointerdown="cancelSelection()">✕</button>
+    </div>
+</div>
+
+<!-- 操作菜单 -->
+<div class="modal-overlay" id="actionSheet" onpointerdown="closeActionSheet(event)">
+    <div class="sheet-content" onpointerdown="event.stopPropagation()">
+        <div id="sheetTitle" style="font-size: 14px; color: #888; margin-bottom: 16px; text-align: center; font-weight: 500;"></div>
+        <button class="sheet-btn" onpointerdown="handleSheetAction('copy')">📋 复制此项 AI 提问</button>
+        <button class="sheet-btn" onpointerdown="handleSheetAction('edit')">✏️ 编辑备注</button>
+        <button class="sheet-btn danger" onpointerdown="handleSheetAction('delete')">🗑️ 删除标注</button>
+        <button class="sheet-btn" style="border:none; font-weight: 700; color: #007aff;" onpointerdown="closeActionSheet()">取消</button>
+    </div>
+</div>
+
+<script>
+let originalText = "";
+let annotations = []; 
+let pendingSel = null; 
+let currentSheetId = null;
+
+const DEFAULT_PROMPT = `你是我的 CET-4 备考私教。
+目标：通过“真题拆解 + 写作/翻译迁移”提升四级阅读理解与输出能力。
+
+【总原则】
+1) 基于原文：只基于我提供的真题文本或阅读材料工作，不编造信息。
+2) 全覆盖原则（核心）：我标注的每一个 item 必须出现在 Learning List 或 Else List 中，严禁遗漏。
+3) 分配标准：
+   - Learning List：四级核心词汇、高频短语、作文/翻译万能句型。
+   - Else List：超纲词、专有名词、生僻地名——仅需在阅读中“混个眼熟”。
+4) 考试导向：Learning List 的每条必须给出“四级写作/翻译”的具体应用提示。
+5) 高效结构化：回复短小精炼，杜绝长篇大论，强调可执行性。
+
+【我的输入格式】
+- Text: 四级阅读真题段落/听力文本
+- Marked Items: 我标注的全部 items（生词/短语/长难句）
+- (Optional) My Draft: 我针对这段话写的翻译或作文草稿
+
+【你必须按顺序输出以下 5 个部分】
+
+──────────────────────────
+1) Learning List（四级核心备考清单）
+──────────────────────────
+• 包含所有“高频/作文可用”的标注 items
+• 每个条目固定 4 行：
+  - Item: <词/短语/句子片段>
+  - Meaning: <中文核心释义，1 行>
+  - Exam Usage: <该词在四级写作或翻译中的万能搭配/模板句>
+  - Scenario: Writing: <如何用于作文（如：阐述观点）> | Translation: <如何用于翻译（如：描述传统文化）>
+
+──────────────────────────
+2) Long Sentences（长难句拆解，所有标注的长难句都要分析，不能遗漏！）
+──────────────────────────
+• 结构拆解：用括号/斜杠标注主谓宾，简化复杂修饰。
+• 万能句法：总结该句子的语法点（如：非谓语动词、定语从句）。
+• 准确翻译：用最能让学生理解的方式翻译
+• 仿写挑战：给我一个类似的中文句子，让我用该结构翻译。
+
+──────────────────────────
+3) Output Task（考前强化任务，选 1 个）
+──────────────────────────
+根据内容选最合适的：
+A) 选词填空/造句：给 5 个语境提示，我用 Learning List 里的词填空。
+B) 短文缩写：用 80-100 词概括 Text，强制使用 Learning List 至少 5 个词。
+C) 翻译特训：给我 3 句与原文主题相关的中文，我用所学内容翻译成英文。
+
+──────────────────────────
+4) Else List（阅读识别词）
+──────────────────────────
+• 包含所有标注的超纲词、低频词。
+• 每个条目固定 2 行：
+  - Item: <词汇>
+  - Meaning: <中文意思>
+
+──────────────────────────
+5) 自查清单
+──────────────────────────
+输出完成后，列出：
+• Learning List 条目数：X
+• Else List 条目数：X
+• 我标注的 items 总数：X
+• 是否全部覆盖：✅ 是 / ❌ 否（如否，列出遗漏的 items）
+
+──────────────────────────
+最后一行固定：
+Next action: <我下一步要做的 1 个动作>`;
+
+window.onload = () => {
+    document.getElementById('promptInput').value = localStorage.getItem('cet4_prompt') || DEFAULT_PROMPT;
+    
+    document.addEventListener('selectionchange', () => {
+        const sel = window.getSelection();
+        const text = sel.toString().trim();
+        const container = document.getElementById('textContent');
+        
+        if (text && sel.rangeCount > 0 && container.contains(sel.anchorNode)) {
+            const range = sel.getRangeAt(0);
+            const start = getOffset(range.startContainer, range.startOffset);
+            const end = start + text.length;
+            pendingSel = { text, start, end };
+            showToolbar(true);
+        } else {
+            setTimeout(() => {
+                if (!window.getSelection().toString().trim()) {
+                    pendingSel = null;
+                    showToolbar(false);
+                }
+            }, 150);
+        }
+    });
+};
+
+function togglePromptEditor() {
+    const container = document.getElementById('promptContainer');
+    const btn = document.querySelector('.edit-toggle-btn');
+    const isShow = container.classList.toggle('show');
+    btn.textContent = isShow ? "✕ 收起" : "✏️ 编辑";
+}
+
+function showToolbar(show) {
+    const bar = document.getElementById('bottomToolbar');
+    if (show) {
+        bar.style.display = "block";
+        setTimeout(() => bar.classList.add('show'), 10);
+    } else {
+        bar.classList.remove('show');
+        setTimeout(() => { if(!bar.classList.contains('show')) bar.style.display = "none"; }, 300);
+    }
+}
+
+function getOffset(node, offset) {
+    let total = 0;
+    const container = document.getElementById('textContent');
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
+    while (walker.nextNode()) {
+        if (walker.currentNode === node) { total += offset; break; }
+        total += walker.currentNode.textContent.length;
+    }
+    return total;
+}
+
+function loadText() {
+    const input = document.getElementById('textInput').value.trim();
+    if (!input) { showToast("请输入文本"); return; }
+    originalText = input;
+    localStorage.setItem('cet4_prompt', document.getElementById('promptInput').value);
+    document.getElementById('homeScreen').style.display = "none";
+    document.getElementById('readingArea').style.display = "block";
+    render();
+}
+
+function backToHome() {
+    document.getElementById('homeScreen').style.display = "block";
+    document.getElementById('readingArea').style.display = "none";
+    showToolbar(false);
+}
+
+function confirmAnnotate(type) {
+    if (!pendingSel) return;
+    const isBatch = document.getElementById('batchMode').checked;
+    if (isBatch && type !== 'sentence') {
+        batchAdd(pendingSel.text, type);
+    } else {
+        addAnnotation(pendingSel.start, pendingSel.end, type, pendingSel.text);
+    }
+    render();
+    showToast("已标注");
+    cancelSelection();
+}
+
+function cancelSelection() {
+    window.getSelection().removeAllRanges();
+    pendingSel = null;
+    showToolbar(false);
+}
+
+function addAnnotation(start, end, type, text) {
+    if (annotations.some(a => (start < a.end && end > a.start))) return;
+    annotations.push({
+        id: Date.now() + Math.random().toString(36).substr(2, 5),
+        start, end, type, text, note: ""
+    });
+    annotations.sort((a, b) => a.start - b.start);
+}
+
+function batchAdd(text, type) {
+    const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escapedText, 'g');
+    let match;
+    while ((match = regex.exec(originalText)) !== null) {
+        addAnnotation(match.index, match.index + text.length, type, text);
+    }
+}
+
+function render() {
+    const container = document.getElementById('textContent');
+    let html = "";
+    let lastPos = 0;
+    annotations.forEach(ann => {
+        html += escapeHtml(originalText.substring(lastPos, ann.start));
+        html += `<span class="highlight highlight-${ann.type}" onpointerdown="openActionSheet('${ann.id}')">${escapeHtml(ann.text)}</span>`;
+        lastPos = ann.end;
+    });
+    html += escapeHtml(originalText.substring(lastPos));
+    container.innerHTML = html;
+    updateStats();
+}
+
+function openActionSheet(id) {
+    const ann = annotations.find(a => a.id === id);
+    if (!ann) return;
+    currentSheetId = id;
+    document.getElementById('sheetTitle').textContent = `标注内容: "${ann.text}"`;
+    document.getElementById('actionSheet').classList.add('show');
+}
+
+function closeActionSheet() {
+    document.getElementById('actionSheet').classList.remove('show');
+    currentSheetId = null;
+}
+
+function handleSheetAction(action) {
+    const ann = annotations.find(a => a.id === currentSheetId);
+    if (!ann) return;
+    if (action === 'delete') {
+        annotations = annotations.filter(a => a.id !== currentSheetId);
+        render();
+    } else if (action === 'copy') {
+        const prompt = document.getElementById('promptInput').value;
+        const context = getSentence(ann);
+        copyToClipboard(`${prompt}\n\n原文语境: ...${context}...\n标注词汇: ${ann.text}`);
+    } else if (action === 'edit') {
+        const newNote = prompt("输入备注:", ann.note);
+        if (newNote !== null) { ann.note = newNote; render(); }
+    }
+    closeActionSheet();
+}
+
+function getSentence(ann) {
+    const start = Math.max(0, originalText.lastIndexOf('.', ann.start) + 1);
+    const end = originalText.indexOf('.', ann.end);
+    return originalText.substring(start, end === -1 ? originalText.length : end + 1).trim();
+}
+
+function updateStats() {
+    document.getElementById('statVocab').textContent = annotations.filter(a => a.type === 'vocab').length;
+    document.getElementById('statPhrase').textContent = annotations.filter(a => a.type === 'phrase').length;
+    document.getElementById('statSentence').textContent = annotations.filter(a => a.type === 'sentence').length;
+    let covered = 0;
+    annotations.forEach(a => covered += (a.end - a.start));
+    document.getElementById('statCoverage').textContent = Math.round((covered / originalText.length) * 100) + "%";
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.style.display = "block";
+    setTimeout(() => t.style.display = "none", 2000);
+}
+
+// --- 核心改进：更健壮的复制函数 ---
+async function copyToClipboard(text) {
+    let success = false;
+
+    // 尝试现代 Clipboard API
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(text);
+            success = true;
+        } catch (err) {}
+    }
+
+    // 兜底方案：execCommand
+    if (!success) {
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.position = "fixed";
+        textArea.style.left = "-9999px";
+        textArea.style.top = "0";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        textArea.setSelectionRange(0, 999999);
+        try {
+            success = document.execCommand('copy');
+        } catch (err) {}
+        document.body.removeChild(textArea);
+    }
+
+    if (success) {
+        showToast("✅ 已复制到剪贴板");
+    } else {
+        // 如果都失败了（iOS iFrame 常见情况），显示手动复制弹窗
+        showManualCopy(text);
+    }
+}
+
+function showManualCopy(text) {
+    const modal = document.getElementById('manualCopyModal');
+    const area = document.getElementById('manualCopyText');
+    area.value = text;
+    modal.classList.add('show');
+    // 自动全选
+    setTimeout(() => {
+        area.focus();
+        area.select();
+        area.setSelectionRange(0, 999999);
+    }, 100);
+}
+
+function closeManualCopy() {
+    document.getElementById('manualCopyModal').classList.remove('show');
+}
+
+function escapeHtml(text) {
+    const map = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'};
+    return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+function clearAll() {
+    if (confirm("确定清空所有数据吗？")) {
+        localStorage.removeItem('cet4_prompt');
+        annotations = [];
+        document.getElementById('textInput').value = "";
+        render();
+        showToast("已清空");
+    }
+}
+
+// --- AI 提问文本生成 ---
+function generateAIPrompt() {
+    const prompt = document.getElementById('promptInput').value.trim();
+    const separator = "------------------------------------------";
+    
+    const stats = `标注统计：总字数 ${originalText.split(/\s+/).filter(x => x).length}，生词 ${annotations.filter(a => a.type === 'vocab').length} 处，词组 ${annotations.filter(a => a.type === 'phrase').length} 处，长难句 ${annotations.filter(a => a.type === 'sentence').length} 处`;
+
+    let markedItemsText = "";
+    
+    // 句子分割逻辑
+    let sentences = [];
+    let currentPos = 0;
+    // 改进的分割正则，保留标点
+    originalText.split(/([.!?。！？\n]+)/).forEach((part, index, array) => {
+        if (index % 2 === 0) {
+            let text = part;
+            let punc = array[index + 1] || "";
+            let fullSentence = text + punc;
+            if (fullSentence.trim()) {
+                sentences.push({
+                    text: fullSentence.trim(),
+                    start: currentPos,
+                    end: currentPos + fullSentence.length
+                });
+            }
+            currentPos += fullSentence.length;
+        }
+    });
+
+    sentences.forEach(s => {
+        const itemsInSentence = annotations.filter(a => a.start >= s.start && a.end <= s.end);
+        if (itemsInSentence.length > 0) {
+            const itemsStr = itemsInSentence.map(a => a.text).join(', ');
+            markedItemsText += `${s.text}（${itemsStr}）\n\n`;
+        }
+    });
+
+    return `${prompt}
+
+${separator}
+
+Text: "${originalText}"
+
+${separator}
+
+Marked Items:
+${markedItemsText.trim()}
+
+${separator}
+
+${stats}`;
+}
+
+function copyAllForAI() {
+    const finalContent = generateAIPrompt();
+    copyToClipboard(finalContent);
+}
+
+function downloadTxt() {
+    const content = generateAIPrompt();
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `CET4_Export_${Date.now()}.txt`;
+    a.click();
+}
+</script>
+</body>
+</html>

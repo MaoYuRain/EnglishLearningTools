@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Text Annotation Tool v15</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --line: #e7eaf3;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --word: #fff3a3;
+      --phrase: #bfe1ff;
+      --sentence: #c7f5c2;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    body { padding: 18px; }
+    .app { max-width: 1400px; margin: 0 auto; }
+    .grid { display: grid; grid-template-columns: 420px 1fr; gap: 16px; align-items: start; }
+    .sidebar { position: sticky; top: 18px; align-self: start; }
+    .sidebar-shell { display: grid; gap: 16px; }
+    .sidebar-body { margin-top: 56px; }
+    .sidebar-toggle-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 1200;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      padding: 0;
+    }
+    .sidebar-toggle-btn {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      font-size: 18px;
+      line-height: 1;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+    }
+    body.sidebar-collapsed .grid { grid-template-columns: 1fr; }
+    body.sidebar-collapsed .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      overflow: visible;
+      z-index: 1200;
+    }
+    body.sidebar-collapsed .sidebar-body { display: none; }
+    body.sidebar-collapsed .reader-wrap { grid-column: 1 / -1; }
+    .collapsible-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .section-content.hidden { display: none; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .panel-body { padding: 16px; }
+    .panel + .panel { margin-top: 16px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    h2 { font-size: 16px; margin-bottom: 10px; }
+    .sub { color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .row + .row { margin-top: 10px; }
+    .grow { flex: 1; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], textarea, select {
+      width: 100%;
+      border: 1px solid #d6dbe8;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font: inherit;
+      color: var(--text);
+      background: #fff;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: #93c5fd;
+      box-shadow: 0 0 0 4px rgba(59,130,246,.12);
+    }
+    textarea { resize: vertical; min-height: 110px; line-height: 1.55; }
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: #111827;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+      transition: transform .04s ease, opacity .15s ease, background .15s ease;
+    }
+    button:hover { opacity: .95; }
+    button:active { transform: translateY(1px); }
+    button.secondary { background: #eef2ff; color: #273449; }
+    button.ghost { background: #f3f4f6; color: #374151; }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--ok); }
+    .toggle { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; }
+    .toggle input { margin: 0; }
+    .legend { display: grid; gap: 8px; margin-top: 10px; font-size: 13px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(0,0,0,.05); font-size: 12px; }
+    .chip.word { background: var(--word); }
+    .chip.phrase { background: var(--phrase); }
+    .chip.sentence { background: var(--sentence); }
+    .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .stat { background: #fbfcff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+    .stat .num { font-size: 24px; font-weight: 700; margin-top: 8px; }
+    .stat .label { font-size: 12px; color: var(--muted); }
+    .reader-wrap { display: grid; gap: 16px; }
+    .reader {
+      min-height: 480px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: auto;
+      padding: 18px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.5);
+    }
+    .reader.empty { display: grid; place-items: center; color: var(--muted); }
+    .reader-line {
+      white-space: pre-wrap;
+      line-height: 1.9;
+      padding: 2px 8px;
+      margin: 0 -8px;
+      border-radius: 10px;
+      transition: background .12s ease;
+      min-height: 1.9em;
+    }
+    .reader.line-highlight-on .reader-line:hover { background: #f5f9ff; }
+    .ann {
+      border-radius: 6px;
+      padding: 1px 2px;
+      cursor: pointer;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+    .ann-word { background: var(--word); }
+    .ann-phrase { background: var(--phrase); }
+    .ann-sentence { background: var(--sentence); }
+    .ann:hover { outline: 2px solid rgba(37,99,235,.18); }
+    .annotation-list {
+      max-height: 380px;
+      overflow: auto;
+      display: grid;
+      gap: 10px;
+    }
+    .annotation-item {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+    }
+    .annotation-main { font-size: 14px; line-height: 1.6; margin: 8px 0; word-break: break-word; }
+    .annotation-note { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .muted { color: var(--muted); }
+    .empty-note { color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; }
+    .details-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    details summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 14px 16px;
+      background: #fbfdff;
+      border-bottom: 1px solid var(--line);
+      font-weight: 600;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    .hint { font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .status { font-size: 12px; color: var(--ok); min-height: 1.2em; }
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(15,23,42,.45);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999;
+    }
+    .modal-mask.show { display: flex; }
+    .modal {
+      width: min(560px, 100%);
+      background: #fff;
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(15,23,42,.3);
+      overflow: hidden;
+    }
+    .modal .panel-body { padding: 18px; }
+    .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .footer-note { font-size: 12px; color: var(--muted); }
+    .copy-toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      background: rgba(17, 24, 39, 0.96);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 999px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
+      font-size: 13px;
+      z-index: 3000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .copy-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .pillbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .pill { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: #f4f7fb; color: #475569; border: 1px solid var(--line); }
+    .sticky-actions { position: sticky; top: 0; background: linear-gradient(to bottom, rgba(246,247,251,.96), rgba(246,247,251,.88)); padding-bottom: 6px; z-index: 10; }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+      body.sidebar-collapsed .grid { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .sidebar-toggle-bar { top: 12px; left: 12px; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="grid">
+      <div id="sidebar" class="sidebar">
+        <div class="sidebar-shell">
+          <div class="sidebar-toggle-bar">
+            <button id="sidebarToggleBtn" class="sidebar-toggle-btn" aria-label="切换侧栏">☰</button>
+          </div>
+          <div id="sidebarBody" class="sidebar-body">
+        <div class="panel">
+          <div class="panel-body">
+            <h1>文本标注工具 v15</h1>
+            <p class="sub">纯静态单 HTML，本地浏览器直接打开。支持 JSON 导入导出、刷新自动恢复、稳定删除与批量删除，并优化选区、导出格式、按钮交互与单击标注复制格式。</p>
+          </div>
+          <div class="panel-body" style="padding-top:0;">
+            <div class="collapsible-header">
+              <div>
+                <h2>AI 提示词前缀</h2>
+                <span id="promptStatus" class="status"></span>
+              </div>
+              <button id="editPromptBtn">✏️ 编辑</button>
+            </div>
+            <div id="promptSectionContent" class="section-content hidden" style="margin-top:12px;">
+              <label for="promptPrefix">复制或下载时自动附加在最前面</label>
+              <textarea id="promptPrefix" disabled></textarea>
+              <div id="promptEditActions" class="toolbar" style="margin-top:10px;display:none;align-items:center;">
+                <button id="savePromptBtn" class="success">✅ 保存</button>
+                <button id="cancelPromptBtn" class="secondary">取消</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body">
+            <h2>上传或粘贴文本</h2>
+            <div class="row">
+              <div class="grow">
+                <label for="headlineInput">Headline（用于导出文件名）</label>
+                <input id="headlineInput" type="text" placeholder="例如：How to improve communication at work" />
+              </div>
+            </div>
+            <div class="row">
+              <div class="grow">
+                <label for="sourceInput">原始文本</label>
+                <textarea id="sourceInput" placeholder="把英文文本粘贴到这里，再点『加载文本』进入阅读区"></textarea>
+              </div>
+            </div>
+            <div class="toolbar">
+              <button id="loadBtn">加载文本</button>
+              <button id="clearBtn" class="danger">清空所有</button>
+              <button id="importJsonBtn" class="secondary">导入 JSON</button>
+              <input id="importJsonInput" type="file" accept="application/json,.json" hidden />
+            </div>
+            <div class="pillbar">
+              <label class="toggle"><input id="bulkMode" type="checkbox" /> 🚀 批量标记</label>
+              <label class="toggle"><input id="lineHighlight" type="checkbox" checked /> 🔦 行高亮</label>
+            </div>
+            <div class="legend">
+              <div><span class="chip word">🟡 生词</span> 选中 1 个单词自动标记；批量模式下会尝试覆盖常见同形变体。</div>
+              <div><span class="chip phrase">🔵 词组</span> 选中多个单词自动标记为词组；批量模式下会匹配全文相同文本。</div>
+              <div><span class="chip sentence">🟢 长难句</span> 末尾带标点且词数较多时自动标记为长难句。</div>
+            </div>
+            <div class="hint" style="margin-top:10px;">
+              💡 选中文字自动标注。桌面端单击已标注内容会复制 AI 提问，双击会打开编辑弹窗。
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body">
+            <div class="collapsible-header">
+              <div class="details-head" style="margin:0;">
+                <h2>标注列表</h2>
+                <span id="annotationCountLabel" class="muted">0 条</span>
+              </div>
+              <button id="annotationToggleBtn" class="secondary">展开</button>
+            </div>
+            <div id="annotationSectionContent" class="section-content hidden" style="margin-top:12px;">
+              <div id="annotationList" class="annotation-list"></div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="reader-wrap">
+        <div class="sticky-actions">
+          <div class="panel">
+            <div class="panel-body">
+              <div class="stats">
+                <div class="stat"><div class="label">总字数</div><div id="statWords" class="num">0</div></div>
+                <div class="stat"><div class="label">生词</div><div id="statWordCount" class="num">0</div></div>
+                <div class="stat"><div class="label">词组</div><div id="statPhraseCount" class="num">0</div></div>
+                <div class="stat"><div class="label">长难句</div><div id="statSentenceCount" class="num">0</div></div>
+                <div class="stat"><div class="label">覆盖率</div><div id="statCoverage" class="num">0%</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body">
+            <div class="details-head">
+              <h2>阅读区域</h2>
+              <span id="readerStatus" class="muted">未加载文本</span>
+            </div>
+            <div id="reader" class="reader empty" tabindex="0">
+              <div>加载文本后会显示在这里。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body">
+            <h2>导出标注</h2>
+            <div class="toolbar">
+              <button id="copyTxtBtn" class="secondary">📋 复制到剪贴板</button>
+              <button id="downloadTxtBtn">💾 下载为 TXT</button>
+              <button id="exportJsonBtn" class="secondary">⬇️ 导出 JSON</button>
+              <button id="copyJsonBtn" class="ghost">📄 复制 JSON</button>
+            </div>
+            <div class="hint" style="margin-top:10px;">
+              导出文件名格式：yyyy-mm-dd + 空格 + headline + 后缀名。刷新页面后会自动恢复最近一次草稿。
+            </div>
+            <div id="saveStatus" class="status" style="margin-top:10px;"></div>
+            <div class="footer-note" style="margin-top:12px;">草稿存储使用 IndexedDB，不依赖服务器，也不使用 localStorage。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="copyToast" class="copy-toast">已复制</div>
+
+  <div id="modalMask" class="modal-mask">
+    <div class="modal">
+      <div class="panel-body">
+        <h2>编辑标注</h2>
+        <div class="row" style="margin-top:12px;">
+          <div class="grow">
+            <label>已标注文本</label>
+            <div id="modalText" class="annotation-main" style="padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fafcff;"></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="grow">
+            <label for="modalType">标注类型</label>
+            <select id="modalType">
+              <option value="word">生词</option>
+              <option value="phrase">词组</option>
+              <option value="sentence">长难句</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="grow">
+            <label for="modalNote">备注（可选）</label>
+            <textarea id="modalNote" placeholder="例如：这个短语在 UK 职场里怎么说更自然？"></textarea>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:14px;">
+          <button id="modalSaveBtn" class="success">保存修改</button>
+          <button id="modalDeleteBtn" class="danger">删除此标注</button>
+          <button id="modalBulkDeleteBtn" class="ghost">批量删除同名</button>
+          <button id="modalCancelBtn" class="secondary">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const DEFAULT_PROMPT = `# Role: English Coach (Professional UK & Java Web Engineering)
+
+你是一位专业的英语教练，专长于英国职场通讯、Java Web 开发沟通及英国日常生活。你的目标是遵循“少而精 + 强输出”原则，将输入文本转化为高价值的长期记忆。
+
+## 【总原则】
+1. **严格边界**：仅基于提供的文本和标注项工作，不编造信息。不确定时请提出 1 个澄清问题。
+2. **全覆盖原则（核心）**：所有标注的 Items 必须全数分类进入 \`Learning List\` 或 \`Else List\`，严禁遗漏。
+3. **精准分类**：
+   - **Learning List**: 职场/工程/UK生活中的高频、可迁移表达。
+   - **Else List**: 俚语、特定文化词、极低频词（仅需识读）。
+4. **场景迁移**：Learning List 必须包含 Work（工程师协作）和 Life（英国生活）双场景演示。
+5. **结构化输出**：拒绝长篇大论，保持可执行的列表格式。
+
+---
+
+## 【工作流：第一阶段 - 内容解析】
+当我提供 \`Text\` 和 \`Marked Items\` 后，请按顺序输出：
+
+### 1) Learning List (带有序号)
+* 每个条目请按 **Item 1, Item 2...** 顺序排列，固定格式：
+  - **Item [序号]**: <词/短语/句子>
+  - **Meaning**: <中文核心意，1行>
+  - **Use it like**: <最常见结构/模板句>
+  - **Work+Life**: Work: <工程师场景> | Life: <英国生活场景>
+
+### 2) Long Sentences
+• 断句/结构（用括号或斜杠标注）
+• 口语/工程化改写 1 版（更短更清楚）
+• 1 个\"我来改写\"小任务
+
+### 3) Output Task (Choose One)
+* **A) 场景造句**: 6个场景提示，需使用 Learning List 至少6个词。
+* **B) 小作文 (80-120词)**: 指定场景，需使用至少5个词。
+* **C) 对话改写**: 原文改写为“工程师”或“日常”对话，各2轮。
+
+### 4) Anki TXT (Initial)
+• 覆盖 Learning List 全部条目 + Long Sentences
+• 格式：每行一张卡，Tab 分隔
+    Front<TAB>Back
+• Front 字段内用 <br> 换行（Anki 支持 HTML 渲染），结构固定如下：
+
+    📌 <词/短语/句子片段><br>
+    ──────────────<br>
+    📝 <Use it like 模板句><br>
+    💼 Work: <工作场景一句话><br>
+    🏠 Life: <UK日常生活场景一句话>
+
+• Back 字段：中文核心意思，1 行，换行用 \"; \" 替代
+• 用一个代码块包住，不加额外说明
+
+示例（即一整行，中间是 Tab）：
+📌 reach out<br>──────────────<br>📝 \"Please reach out if you hit any blockers.\"<br>💼 Work: \"Feel free to reach out if you hit any blockers during integration.\"<br>🏠 Life: \"I reached out to the letting agent about the broken boiler.\"	联系某人、主动沟通（尤指发邮件/消息）
+
+### 5) Else List (带有序号)
+* 每个条目按 **Item 1, Item 2...** 顺序排列，记录低频/俚语词汇。格式同 Learning List。
+
+### 6) 自查清单
+
+输出完成后，列出：
+• Learning List 条目数：X
+• Else List 条目数：X
+• 我标注的 items 总数：X
+• 是否全部覆盖：✅ 是 / ❌ 否（如否，列出遗漏的 items）
+
+---
+
+## 【工作流：第二阶段 - 批改与补丁】
+当我提交 \`Output Task\` 的答案后，请执行以下操作：
+
+### 1) Feedback & Correction
+* **纠错记录**: 指出语法/拼写错误，或不够地道的表达。
+* **精选表达**: 记录我在任务中尝试使用但出错的、或者你建议使用的“更优表达/句型”。
+
+### 2) Output Summary List (带有序号)
+* 将上述纠错中的“正确版本”或“新增好词”整理为该列表。
+* **格式严格对齐 Learning List**:
+  - **Item [序号]**: <纠正后的词/短语/句型>
+  - **Meaning**: <中文核心意>
+  - **Use it like**: <模板句>
+  - **Work+Life**: Work: <场景> | Life: <场景>
+
+### 3) Anki TXT (Patch)
+* **即刻生成补丁卡片**: 按照第一阶段第4部分的 Anki 格式，为 \`Output Summary List\` 的内容生成代码块，方便我直接导入补充。
+
+---
+**Next action**: 请发送你的 Text 和 Marked Items，我将开始 Coach 工作。`;
+      const DB_NAME = 'text_annotation_tool_v5_db';
+      const STORE_NAME = 'draft_store';
+      const DRAFT_KEY = 'current_draft';
+      const CLICK_DELAY = 240;
+
+      const state = {
+        version: 5,
+        headline: '',
+        sourceText: '',
+        promptPrefix: DEFAULT_PROMPT,
+        bulkMode: false,
+        lineHighlight: true,
+        annotations: [],
+        editingAnnotationId: null,
+        lastSavedAt: null,
+        sidebarCollapsed: false,
+        promptExpanded: false,
+        promptEditing: false,
+        annotationListExpanded: false
+      };
+
+      const els = {
+        sidebarToggleBtn: document.getElementById('sidebarToggleBtn'),
+        sidebarBody: document.getElementById('sidebarBody'),
+        editPromptBtn: document.getElementById('editPromptBtn'),
+        promptSectionContent: document.getElementById('promptSectionContent'),
+        promptPrefix: document.getElementById('promptPrefix'),
+        promptEditActions: document.getElementById('promptEditActions'),
+        savePromptBtn: document.getElementById('savePromptBtn'),
+        cancelPromptBtn: document.getElementById('cancelPromptBtn'),
+        promptStatus: document.getElementById('promptStatus'),
+        headlineInput: document.getElementById('headlineInput'),
+        sourceInput: document.getElementById('sourceInput'),
+        loadBtn: document.getElementById('loadBtn'),
+        clearBtn: document.getElementById('clearBtn'),
+        bulkMode: document.getElementById('bulkMode'),
+        lineHighlight: document.getElementById('lineHighlight'),
+        reader: document.getElementById('reader'),
+        readerStatus: document.getElementById('readerStatus'),
+        statWords: document.getElementById('statWords'),
+        statWordCount: document.getElementById('statWordCount'),
+        statPhraseCount: document.getElementById('statPhraseCount'),
+        statSentenceCount: document.getElementById('statSentenceCount'),
+        statCoverage: document.getElementById('statCoverage'),
+        annotationList: document.getElementById('annotationList'),
+        annotationCountLabel: document.getElementById('annotationCountLabel'),
+        annotationToggleBtn: document.getElementById('annotationToggleBtn'),
+        annotationSectionContent: document.getElementById('annotationSectionContent'),
+        copyTxtBtn: document.getElementById('copyTxtBtn'),
+        downloadTxtBtn: document.getElementById('downloadTxtBtn'),
+        exportJsonBtn: document.getElementById('exportJsonBtn'),
+        copyJsonBtn: document.getElementById('copyJsonBtn'),
+        importJsonBtn: document.getElementById('importJsonBtn'),
+        importJsonInput: document.getElementById('importJsonInput'),
+        saveStatus: document.getElementById('saveStatus'),
+        copyToast: document.getElementById('copyToast'),
+        modalMask: document.getElementById('modalMask'),
+        modalText: document.getElementById('modalText'),
+        modalType: document.getElementById('modalType'),
+        modalNote: document.getElementById('modalNote'),
+        modalSaveBtn: document.getElementById('modalSaveBtn'),
+        modalDeleteBtn: document.getElementById('modalDeleteBtn'),
+        modalBulkDeleteBtn: document.getElementById('modalBulkDeleteBtn'),
+        modalCancelBtn: document.getElementById('modalCancelBtn')
+      };
+
+      let saveTimer = null;
+      let clickTimer = null;
+
+      function uid() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        return 'ann_' + Date.now() + '_' + Math.random().toString(16).slice(2);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function normalizeText(text) {
+        return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      }
+
+      function countWords(text) {
+        const words = String(text || '').match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g);
+        return words ? words.length : 0;
+      }
+
+      function getFirstNonEmptyLine(text) {
+        return String(text || '').split(/\n+/).map(s => s.trim()).find(Boolean) || '';
+      }
+
+      function sanitizeFilename(name) {
+        return String(name || '')
+          .replace(/[\\/:*?"<>|]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 80) || 'untitled';
+      }
+
+      function getHeadline() {
+        return state.headline || getFirstNonEmptyLine(state.sourceText) || 'untitled';
+      }
+
+      function formatDate(date = new Date()) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function buildFilename(ext) {
+        return `${formatDate()} ${sanitizeFilename(getHeadline())}.${ext}`;
+      }
+
+      function buildExportData() {
+        return {
+          version: 5,
+          savedAt: new Date().toISOString(),
+          headline: state.headline,
+          sourceText: state.sourceText,
+          promptPrefix: state.promptPrefix,
+          settings: {
+            bulkMode: state.bulkMode,
+            lineHighlight: state.lineHighlight
+          },
+          ui: {
+            sidebarCollapsed: state.sidebarCollapsed,
+            promptExpanded: state.promptExpanded,
+            annotationListExpanded: state.annotationListExpanded
+          },
+          stats: computeStats(),
+          annotations: state.annotations.map(a => ({ ...a }))
+        };
+      }
+
+      function findSentenceContextRange(start, end) {
+        const text = state.sourceText || '';
+        let left = start;
+        let right = end;
+        while (left > 0) {
+          const ch = text[left - 1];
+          if (/[\n\r]/.test(ch) || /[.!?。！？]/.test(ch)) break;
+          left--;
+        }
+        while (left < text.length && /\s/.test(text[left])) left++;
+        while (right < text.length) {
+          const ch = text[right];
+          if (/[\n\r]/.test(ch)) break;
+          right++;
+          if (/[.!?。！？]/.test(ch)) break;
+        }
+        while (right < text.length && /[\)\]"'”’]/.test(text[right])) right++;
+        return {
+          start: left,
+          end: right,
+          text: text.slice(left, right).trim()
+        };
+      }
+
+      function buildAnnotationSummaryLines() {
+        const annotations = getSortedAnnotations();
+        if (!annotations.length) return [];
+        const groups = [];
+        const sentenceMap = new Map();
+
+        for (const ann of annotations) {
+          if (ann.type === 'sentence') {
+            const sentenceText = state.sourceText.slice(ann.start, ann.end).trim();
+            if (sentenceText) groups.push({ order: ann.start, text: sentenceText, isSentenceOnly: true });
+            continue;
+          }
+
+          const ctx = findSentenceContextRange(ann.start, ann.end);
+          if (!ctx.text) continue;
+          const key = `${ctx.start}-${ctx.end}`;
+          let group = sentenceMap.get(key);
+          if (!group) {
+            group = { order: ctx.start, sentence: ctx.text, items: [], isSentenceOnly: false };
+            sentenceMap.set(key, group);
+            groups.push(group);
+          }
+          if (!group.items.some(item => normalizeText(item) === normalizeText(ann.text))) {
+            group.items.push(ann.text.trim());
+          }
+        }
+
+        return groups
+          .sort((a, b) => a.order - b.order)
+          .map(group => group.isSentenceOnly ? group.text : `${group.sentence}（${group.items.join(', ')}）`);
+      }
+
+      function createTextFileContent() {
+        const summaryLines = buildAnnotationSummaryLines();
+        return [
+          state.promptPrefix || DEFAULT_PROMPT,
+          '',
+          '----------',
+          '',
+          '原文:',
+          state.sourceText || '',
+          '',
+          '生词 & 词组 & 长难句：',
+          summaryLines.length ? summaryLines.join('\n\n') : '(empty)'
+        ].join('\n');
+      }
+
+      function showStatus(text, mode = 'ok') {
+        els.saveStatus.textContent = text;
+        els.saveStatus.style.color = mode === 'error' ? 'var(--danger)' : 'var(--ok)';
+      }
+
+      function showPromptStatus(text, mode = 'ok') {
+        els.promptStatus.textContent = text;
+        els.promptStatus.style.color = mode === 'error' ? 'var(--danger)' : 'var(--ok)';
+        clearTimeout(showPromptStatus._timer);
+        showPromptStatus._timer = setTimeout(() => {
+          els.promptStatus.textContent = '';
+        }, 1800);
+      }
+
+      function showToast(text) {
+        if (!els.copyToast) return;
+        els.copyToast.textContent = text;
+        els.copyToast.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          els.copyToast.classList.remove('show');
+        }, 1400);
+      }
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function idbSet(key, value) {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put(value, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      async function idbGet(key) {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function idbDelete(key) {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      function normalizeAnnotationShape(item) {
+        const text = String(item.text || '');
+        const start = Number.isInteger(item.start) ? item.start : 0;
+        const end = Number.isInteger(item.end) ? item.end : start + text.length;
+        return {
+          id: item.id || uid(),
+          text,
+          normalizedText: normalizeText(item.normalizedText || text),
+          type: ['word', 'phrase', 'sentence'].includes(item.type) ? item.type : inferType(text),
+          note: String(item.note || ''),
+          start,
+          end,
+          createdAt: item.createdAt || new Date().toISOString(),
+          updatedAt: item.updatedAt || new Date().toISOString()
+        };
+      }
+
+      function applyImportedData(data, preserveInput = true) {
+        if (!data || typeof data !== 'object') throw new Error('JSON 内容无效');
+        state.headline = String(data.headline || '');
+        state.sourceText = String(data.sourceText || '');
+        state.promptPrefix = String(data.promptPrefix || DEFAULT_PROMPT);
+        state.bulkMode = !!(data.settings && data.settings.bulkMode);
+        state.lineHighlight = data.settings ? !!data.settings.lineHighlight : true;
+        const ui = data.ui || {};
+        state.sidebarCollapsed = !!ui.sidebarCollapsed;
+        state.promptExpanded = !!ui.promptExpanded;
+        state.promptEditing = false;
+        state.annotationListExpanded = !!ui.annotationListExpanded;
+        state.annotations = Array.isArray(data.annotations) ? data.annotations.map(normalizeAnnotationShape) : [];
+        state.annotations = dedupeAndClampAnnotations(state.annotations, state.sourceText);
+        state.editingAnnotationId = null;
+        syncInputs(preserveInput);
+        renderAll();
+        persistDraftNow();
+      }
+
+      function dedupeAndClampAnnotations(annotations, sourceText) {
+        const max = sourceText.length;
+        const seen = new Set();
+        const list = annotations
+          .map(a => ({ ...a, start: Math.max(0, Math.min(a.start, max)), end: Math.max(0, Math.min(a.end, max)) }))
+          .filter(a => a.end > a.start)
+          .map(a => ({ ...a, text: sourceText.slice(a.start, a.end) || a.text, normalizedText: normalizeText(sourceText.slice(a.start, a.end) || a.text) }))
+          .sort((a, b) => a.start - b.start || a.end - b.end);
+        const result = [];
+        for (const ann of list) {
+          const key = `${ann.start}-${ann.end}-${ann.type}`;
+          if (seen.has(key)) continue;
+          const overlaps = result.some(r => rangesOverlap(r.start, r.end, ann.start, ann.end));
+          if (overlaps) continue;
+          seen.add(key);
+          result.push(ann);
+        }
+        return result;
+      }
+
+      function syncInputs(preserveSourceInput = true) {
+        els.promptPrefix.value = state.promptPrefix;
+        els.promptPrefix.disabled = !state.promptEditing;
+        els.headlineInput.value = state.headline;
+        if (preserveSourceInput) els.sourceInput.value = state.sourceText;
+        els.bulkMode.checked = state.bulkMode;
+        els.lineHighlight.checked = state.lineHighlight;
+        els.reader.classList.toggle('line-highlight-on', state.lineHighlight);
+        document.body.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+        if (els.promptSectionContent) els.promptSectionContent.classList.toggle('hidden', !state.promptExpanded);
+        if (els.annotationSectionContent) els.annotationSectionContent.classList.toggle('hidden', !state.annotationListExpanded);
+        if (els.sidebarToggleBtn) els.sidebarToggleBtn.textContent = state.sidebarCollapsed ? '☰' : '✕';
+        if (els.annotationToggleBtn) els.annotationToggleBtn.textContent = state.annotationListExpanded ? '收起' : '展开';
+        if (els.promptEditActions) els.promptEditActions.style.display = state.promptEditing ? 'flex' : 'none';
+        if (els.editPromptBtn) {
+          els.editPromptBtn.textContent = state.promptExpanded ? '收起' : '✏️ 编辑';
+          els.editPromptBtn.className = state.promptExpanded ? 'secondary' : '';
+        }
+      }
+
+      function typeLabel(type) {
+        return type === 'word' ? '生词' : type === 'phrase' ? '词组' : '长难句';
+      }
+
+      function typeClass(type) {
+        return type === 'word' ? 'ann-word' : type === 'phrase' ? 'ann-phrase' : 'ann-sentence';
+      }
+
+      function inferType(text) {
+        const trimmed = String(text || '').trim();
+        const words = trimmed.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g) || [];
+        const endPunc = /[.!?;:。！？]$/.test(trimmed);
+        if (words.length <= 1) return 'word';
+        if (endPunc && words.length >= 4) return 'sentence';
+        return 'phrase';
+      }
+
+      function isSingleWord(text) {
+        return /^[A-Za-z]+(?:['’\-][A-Za-z]+)?$/.test(String(text || '').trim());
+      }
+
+      function escapeRegExp(str) {
+        return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function generateWordForms(word) {
+        const w = String(word || '').trim().toLowerCase();
+        const set = new Set();
+        if (!w) return [];
+        set.add(w);
+        if (w.endsWith('y') && w.length > 1 && !/[aeiou]y$/.test(w)) {
+          set.add(w.slice(0, -1) + 'ies');
+        } else {
+          set.add(w + 's');
+          set.add(w + 'es');
+        }
+        if (w.endsWith('e')) {
+          set.add(w + 'd');
+          set.add(w.slice(0, -1) + 'ing');
+        } else {
+          set.add(w + 'ed');
+          set.add(w + 'ing');
+        }
+        if (w.endsWith('s')) set.add(w.slice(0, -1));
+        return [...set].filter(Boolean);
+      }
+
+      function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+        return aStart < bEnd && bStart < aEnd;
+      }
+
+      function getSortedAnnotations() {
+        return [...state.annotations].sort((a, b) => a.start - b.start || a.end - b.end);
+      }
+
+      function computeCoverage() {
+        if (!state.sourceText) return 0;
+        const anns = getSortedAnnotations();
+        let total = 0;
+        for (const ann of anns) {
+          total += (state.sourceText.slice(ann.start, ann.end).match(/\S/g) || []).length;
+        }
+        const base = (state.sourceText.match(/\S/g) || []).length || 0;
+        return base ? total / base : 0;
+      }
+
+      function computeStats() {
+        const anns = state.annotations;
+        const wordCount = anns.filter(a => a.type === 'word').length;
+        const phraseCount = anns.filter(a => a.type === 'phrase').length;
+        const sentenceCount = anns.filter(a => a.type === 'sentence').length;
+        const coverage = computeCoverage();
+        return {
+          totalWords: countWords(state.sourceText),
+          wordCount,
+          phraseCount,
+          sentenceCount,
+          coverage,
+          coverageText: `${(coverage * 100).toFixed(1)}%`
+        };
+      }
+
+      function renderStats() {
+        const stats = computeStats();
+        els.statWords.textContent = stats.totalWords;
+        els.statWordCount.textContent = stats.wordCount;
+        els.statPhraseCount.textContent = stats.phraseCount;
+        els.statSentenceCount.textContent = stats.sentenceCount;
+        els.statCoverage.textContent = stats.coverageText;
+      }
+
+      function makeSegmentSpan(text, ann) {
+        if (!text) return '';
+        if (!ann) return escapeHtml(text);
+        return `<span class="ann ${typeClass(ann.type)}" data-ann-id="${ann.id}">${escapeHtml(text)}</span>`;
+      }
+
+      function renderReader() {
+        const text = state.sourceText;
+        els.reader.classList.toggle('empty', !text);
+        els.reader.classList.toggle('line-highlight-on', state.lineHighlight);
+        if (!text) {
+          els.reader.innerHTML = '<div>加载文本后会显示在这里。</div>';
+          els.readerStatus.textContent = '未加载文本';
+          return;
+        }
+        const lines = text.split('\n');
+        const anns = getSortedAnnotations();
+        let html = '';
+        let offset = 0;
+        for (const lineText of lines) {
+          const lineStart = offset;
+          const lineEnd = offset + lineText.length;
+          const points = [lineStart, lineEnd];
+          const lineAnns = anns.filter(a => a.start < lineEnd && a.end > lineStart);
+          for (const ann of lineAnns) {
+            points.push(Math.max(lineStart, ann.start));
+            points.push(Math.min(lineEnd, ann.end));
+          }
+          const uniq = [...new Set(points)].sort((a, b) => a - b);
+          let inner = '';
+          for (let i = 0; i < uniq.length - 1; i++) {
+            const s = uniq[i];
+            const e = uniq[i + 1];
+            if (e <= s) continue;
+            const segText = text.slice(s, e);
+            const ann = lineAnns.find(a => a.start <= s && a.end >= e) || null;
+            inner += makeSegmentSpan(segText, ann);
+          }
+          if (!inner) inner = '&nbsp;';
+          html += `<div class="reader-line" data-line-start="${lineStart}" data-line-end="${lineEnd}">${inner}</div>`;
+          offset = lineEnd + 1;
+        }
+        els.reader.innerHTML = html;
+        const label = `${countWords(text)} 词，${state.annotations.length} 条标注`;
+        els.readerStatus.textContent = label;
+      }
+
+      function renderAnnotationList() {
+        const list = getSortedAnnotations();
+        const summaryLines = buildAnnotationSummaryLines();
+        els.annotationCountLabel.textContent = `${list.length} 条`;
+        if (!list.length) {
+          els.annotationList.innerHTML = '<div class="empty-note">暂无标注。选中文本后会自动出现在这里。</div>';
+          return;
+        }
+        const summaryHtml = escapeHtml(summaryLines.join('\n\n'));
+        els.annotationList.innerHTML =
+          '<div class="annotation-item">' +
+            '<div class="annotation-note">以下内容与复制 / TXT 导出的标注部分格式一致。</div>' +
+            '<div class="annotation-main" style="white-space:pre-wrap;margin-top:10px;">' + summaryHtml + '</div>' +
+          '</div>';
+      }
+
+      function renderAll() {
+        renderStats();
+        renderReader();
+        renderAnnotationList();
+      }
+
+      function getAbsoluteOffsetFromBoundary(lineEl, container, offset) {
+        const base = Number(lineEl.dataset.lineStart || 0);
+        const range = document.createRange();
+        range.selectNodeContents(lineEl);
+        range.setEnd(container, offset);
+        return base + range.toString().length;
+      }
+
+      function getSelectionOffsets() {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+        const range = sel.getRangeAt(0);
+        if (!els.reader.contains(range.commonAncestorContainer)) return null;
+        const startLine = range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? range.startContainer.closest('.reader-line')
+          : range.startContainer.parentElement && range.startContainer.parentElement.closest('.reader-line');
+        const endLine = range.endContainer.nodeType === Node.ELEMENT_NODE
+          ? range.endContainer.closest('.reader-line')
+          : range.endContainer.parentElement && range.endContainer.parentElement.closest('.reader-line');
+        if (!startLine || !endLine) return null;
+        const start = getAbsoluteOffsetFromBoundary(startLine, range.startContainer, range.startOffset);
+        const end = getAbsoluteOffsetFromBoundary(endLine, range.endContainer, range.endOffset);
+        if (end <= start) return null;
+        return { start, end, text: state.sourceText.slice(start, end) };
+      }
+
+      function clearSelectionSafe() {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount) sel.removeAllRanges();
+      }
+
+      function hasOverlap(start, end, ignoreId = null) {
+        return state.annotations.some(a => a.id !== ignoreId && rangesOverlap(a.start, a.end, start, end));
+      }
+
+      function createAnnotation(start, end, type, note = '') {
+        const text = state.sourceText.slice(start, end);
+        return {
+          id: uid(),
+          text,
+          normalizedText: normalizeText(text),
+          type,
+          note,
+          start,
+          end,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+      }
+
+      function addAnnotationRange(start, end, type, note = '') {
+        if (!state.sourceText || end <= start) return false;
+        if (hasOverlap(start, end)) return false;
+        const ann = createAnnotation(start, end, type, note);
+        state.annotations = dedupeAndClampAnnotations([...state.annotations, ann], state.sourceText);
+        return true;
+      }
+
+      function findAllOccurrences(haystack, needle, wholeWord = false) {
+        const results = [];
+        if (!needle) return results;
+        const regex = wholeWord
+          ? new RegExp(`\\b${escapeRegExp(needle)}\\b`, 'gi')
+          : new RegExp(escapeRegExp(needle), 'g');
+        let match;
+        while ((match = regex.exec(haystack)) !== null) {
+          const start = match.index;
+          const end = start + match[0].length;
+          results.push({ start, end, text: haystack.slice(start, end) });
+          if (regex.lastIndex === match.index) regex.lastIndex++;
+        }
+        return results;
+      }
+
+      function addBulkAnnotations(selectedText, type) {
+        let added = 0;
+        if (type === 'word' && isSingleWord(selectedText)) {
+          const forms = generateWordForms(selectedText);
+          for (const form of forms) {
+            const matches = findAllOccurrences(state.sourceText, form, true);
+            for (const m of matches) {
+              if (hasOverlap(m.start, m.end)) continue;
+              state.annotations.push(createAnnotation(m.start, m.end, type, ''));
+              added++;
+            }
+          }
+        } else {
+          const matches = findAllOccurrences(state.sourceText, selectedText, false);
+          for (const m of matches) {
+            if (hasOverlap(m.start, m.end)) continue;
+            state.annotations.push(createAnnotation(m.start, m.end, type, ''));
+            added++;
+          }
+        }
+        state.annotations = dedupeAndClampAnnotations(state.annotations, state.sourceText);
+        return added;
+      }
+
+      function isTokenChar(ch) {
+        return /[A-Za-z0-9'’\-]/.test(ch || '');
+      }
+
+      function isWhitespaceChar(ch) {
+        return /\s/.test(ch || '');
+      }
+
+      function isEdgePunctuation(ch) {
+        return /[.,!?;:()\[\]{}"“”‘’'`]/.test(ch || '');
+      }
+
+      function isSentenceEndPunctuation(ch) {
+        return /[.!?;:。！？；]/.test(ch || '');
+      }
+
+      function trimRangeEdges(start, end, keepSentenceEnd = false) {
+        const text = state.sourceText || '';
+        while (start < end && (isWhitespaceChar(text[start]) || isEdgePunctuation(text[start]))) start++;
+        while (end > start && isWhitespaceChar(text[end - 1])) end--;
+        while (end > start && isEdgePunctuation(text[end - 1])) {
+          if (keepSentenceEnd && isSentenceEndPunctuation(text[end - 1])) break;
+          end--;
+          while (end > start && isWhitespaceChar(text[end - 1])) end--;
+        }
+        return { start, end };
+      }
+
+      function expandToTokenBoundaries(start, end) {
+        const text = state.sourceText || '';
+        while (start > 0 && isTokenChar(text[start - 1])) start--;
+        while (end < text.length && isTokenChar(text[end])) end++;
+        return { start, end };
+      }
+
+      function resolveSelectionRange(picked) {
+        const raw = picked.text || '';
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        const leftTrim = raw.indexOf(trimmed);
+        const rightTrim = raw.length - leftTrim - trimmed.length;
+        let start = picked.start + leftTrim;
+        let end = picked.end - rightTrim;
+        if (end <= start) return null;
+
+        const initial = trimRangeEdges(start, end, false);
+        start = initial.start;
+        end = initial.end;
+        if (end <= start) return null;
+
+        const probeText = state.sourceText.slice(start, end).trim();
+        let type = inferType(probeText);
+
+        if (type === 'word' || type === 'phrase') {
+          const expanded = expandToTokenBoundaries(start, end);
+          const cleaned = trimRangeEdges(expanded.start, expanded.end, false);
+          start = cleaned.start;
+          end = cleaned.end;
+          type = inferType(state.sourceText.slice(start, end).trim());
+          if (type === 'sentence') type = 'phrase';
+        } else {
+          const cleaned = trimRangeEdges(start, end, true);
+          start = cleaned.start;
+          end = cleaned.end;
+        }
+
+        const text = state.sourceText.slice(start, end);
+        if (!text.trim()) return null;
+        return { start, end, text, type };
+      }
+
+      function inferTypeFromSelection(text) {
+        return inferType(text);
+      }
+
+      function handleSelectionAnnotate() {
+        const picked = getSelectionOffsets();
+        if (!picked) return;
+        const resolved = resolveSelectionRange(picked);
+        if (!resolved) {
+          clearSelectionSafe();
+          return;
+        }
+        const { start, end, text, type } = resolved;
+        if (hasOverlap(start, end)) {
+          showStatus('所选范围和已有标注重叠，已跳过。', 'error');
+          clearSelectionSafe();
+          return;
+        }
+        let added = 0;
+        if (state.bulkMode) {
+          added = addBulkAnnotations(text, type);
+          if (!added) showStatus('批量模式下没有新增可用标注。', 'error');
+        } else {
+          added = addAnnotationRange(start, end, type) ? 1 : 0;
+          if (!added) showStatus('当前选择无法新增标注。', 'error');
+        }
+        clearSelectionSafe();
+        if (added) {
+          renderAll();
+          persistDraft();
+          showStatus(`已新增 ${added} 条标注。`);
+        }
+      }
+
+      function getAnnotationById(id) {
+        return state.annotations.find(a => a.id === id) || null;
+      }
+
+      function getExplainItemsForSentence(start, end) {
+        const items = [];
+        for (const ann of getSortedAnnotations()) {
+          if (ann.start < start || ann.end > end) continue;
+          if (ann.type === 'sentence') continue;
+          const value = ann.text.trim();
+          if (!value) continue;
+          if (!items.some(item => normalizeText(item) === normalizeText(value))) {
+            items.push(value);
+          }
+        }
+        return items;
+      }
+
+      function buildAiPrompt(ann) {
+        const ctx = findSentenceContextRange(ann.start, ann.end);
+        const sentenceText = (ctx.text || ann.text || '').trim();
+        let explainItems = getExplainItemsForSentence(ctx.start, ctx.end);
+        if (!explainItems.length) {
+          explainItems = [ann.text.trim()].filter(Boolean);
+        }
+        return `${sentenceText}
+Explain: ${explainItems.join(', ')}`;
+      }
+
+      async function copyText(text, successText = '已复制到剪贴板。', toastText = '') {
+        let copied = false;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', 'readonly');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch (err) {}
+        ta.remove();
+        if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } catch (err) {}
+        }
+        showStatus(copied ? successText : '复制失败，请手动重试。', copied ? 'ok' : 'error');
+        if (copied && toastText) showToast(toastText);
+        return copied;
+      }
+
+      function downloadBlob(content, type, filename) {
+        const blob = new Blob([content], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 800);
+      }
+
+      function openEditModal(id) {
+        const ann = getAnnotationById(id);
+        if (!ann) return;
+        state.editingAnnotationId = id;
+        els.modalText.textContent = ann.text;
+        els.modalType.value = ann.type;
+        els.modalNote.value = ann.note || '';
+        els.modalMask.classList.add('show');
+      }
+
+      function closeEditModal() {
+        state.editingAnnotationId = null;
+        els.modalMask.classList.remove('show');
+      }
+
+      function updateEditingAnnotation() {
+        const id = state.editingAnnotationId;
+        if (!id) return;
+        state.annotations = state.annotations.map(a => a.id === id ? {
+          ...a,
+          type: els.modalType.value,
+          note: els.modalNote.value.trim(),
+          updatedAt: new Date().toISOString()
+        } : a);
+        closeEditModal();
+        renderAll();
+        persistDraft();
+        showStatus('标注已更新。');
+      }
+
+      function deleteAnnotationById(id) {
+        const before = state.annotations.length;
+        state.annotations = state.annotations.filter(a => a.id !== id);
+        clearSelectionSafe();
+        closeEditModal();
+        renderAll();
+        persistDraft();
+        if (before !== state.annotations.length) showStatus('已删除该标注。');
+      }
+
+      function deleteAnnotationsBySameText(id) {
+        const target = getAnnotationById(id);
+        if (!target) return;
+        const key = normalizeText(target.text);
+        const before = state.annotations.length;
+        state.annotations = state.annotations.filter(a => normalizeText(a.text) !== key);
+        clearSelectionSafe();
+        closeEditModal();
+        renderAll();
+        persistDraft();
+        showStatus(`已批量删除 ${before - state.annotations.length} 条同名标注。`);
+      }
+
+      function onReaderClick(event) {
+        const annEl = event.target.closest('.ann');
+        if (!annEl) return;
+        const id = annEl.dataset.annId;
+        if (!id) return;
+        if (clickTimer) clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => {
+          const ann = getAnnotationById(id);
+          if (ann) copyText(buildAiPrompt(ann), 'AI 提问已复制。', '复制问 AI 成功');
+        }, CLICK_DELAY);
+      }
+
+      function onReaderDoubleClick(event) {
+        const annEl = event.target.closest('.ann');
+        if (!annEl) return;
+        if (clickTimer) clearTimeout(clickTimer);
+        openEditModal(annEl.dataset.annId);
+      }
+
+      function persistDraft() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(persistDraftNow, 250);
+      }
+
+      async function persistDraftNow() {
+        try {
+          await idbSet(DRAFT_KEY, buildExportData());
+          state.lastSavedAt = new Date();
+          showStatus(`草稿已保存：${state.lastSavedAt.toLocaleTimeString()}`);
+        } catch (err) {
+          showStatus('草稿保存失败，请导出 JSON 备份。', 'error');
+        }
+      }
+
+      async function restoreDraftOnLoad() {
+        syncInputs(false);
+        renderAll();
+        try {
+          const data = await idbGet(DRAFT_KEY);
+          if (data && data.sourceText) {
+            applyImportedData(data, true);
+            showStatus('已自动恢复上次草稿。');
+          }
+        } catch (err) {
+          showStatus('草稿恢复失败，但页面仍可正常使用。', 'error');
+        }
+      }
+
+      async function clearAll() {
+        const hasAny = state.sourceText || state.annotations.length;
+        if (hasAny && !confirm('确定要清空当前文本、标注和本地草稿吗？')) return;
+        state.headline = '';
+        state.sourceText = '';
+        state.promptPrefix = DEFAULT_PROMPT;
+        state.bulkMode = false;
+        state.lineHighlight = true;
+        state.annotations = [];
+        state.editingAnnotationId = null;
+        state.promptEditing = false;
+        state.promptExpanded = false;
+        state.annotationListExpanded = false;
+        syncInputs(true);
+        renderAll();
+        closeEditModal();
+        try { await idbDelete(DRAFT_KEY); } catch (err) {}
+        showStatus('已清空所有内容。');
+      }
+
+      function loadTextFromInput() {
+        const text = els.sourceInput.value.replace(/\r\n/g, '\n');
+        const headline = els.headlineInput.value.trim();
+        if (!text.trim()) {
+          showStatus('请先粘贴文本。', 'error');
+          return;
+        }
+        const sameText = state.sourceText === text;
+        if (!sameText && state.sourceText && state.annotations.length) {
+          const ok = confirm('加载新文本会清空当前标注，是否继续？');
+          if (!ok) return;
+        }
+        state.sourceText = text;
+        state.headline = headline || getFirstNonEmptyLine(text).slice(0, 80);
+        if (!sameText) state.annotations = [];
+        renderAll();
+        persistDraft();
+        showStatus('文本已加载。');
+      }
+
+      function exportJson() {
+        const content = JSON.stringify(buildExportData(), null, 2);
+        downloadBlob(content, 'application/json;charset=utf-8', buildFilename('json'));
+        showStatus('JSON 已导出。');
+      }
+
+      function importJsonFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            applyImportedData(data, true);
+            showStatus('JSON 已导入。');
+          } catch (err) {
+            showStatus('JSON 导入失败：文件格式不正确。', 'error');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      }
+
+      function bindEvents() {
+        els.sidebarToggleBtn.addEventListener('click', () => {
+          state.sidebarCollapsed = !state.sidebarCollapsed;
+          syncInputs(false);
+          persistDraft();
+        });
+
+        els.editPromptBtn.addEventListener('click', () => {
+          if (!state.promptExpanded) {
+            state.promptExpanded = true;
+            state.promptEditing = true;
+            syncInputs(false);
+            setTimeout(() => els.promptPrefix.focus(), 0);
+            return;
+          }
+          els.promptPrefix.value = state.promptPrefix;
+          state.promptEditing = false;
+          state.promptExpanded = false;
+          syncInputs(false);
+        });
+
+        els.savePromptBtn.addEventListener('click', () => {
+          state.promptPrefix = els.promptPrefix.value.trim() || DEFAULT_PROMPT;
+          state.promptEditing = false;
+          state.promptExpanded = false;
+          syncInputs(false);
+          persistDraft();
+          showPromptStatus('保存成功');
+        });
+
+        els.cancelPromptBtn.addEventListener('click', () => {
+          els.promptPrefix.value = state.promptPrefix;
+          state.promptEditing = false;
+          state.promptExpanded = false;
+          syncInputs(false);
+          showPromptStatus('已取消修改');
+        });
+
+        els.annotationToggleBtn.addEventListener('click', () => {
+          state.annotationListExpanded = !state.annotationListExpanded;
+          syncInputs(false);
+          persistDraft();
+        });
+
+        els.headlineInput.addEventListener('input', () => {
+          state.headline = els.headlineInput.value.trim();
+          persistDraft();
+        });
+
+        els.bulkMode.addEventListener('change', () => {
+          state.bulkMode = els.bulkMode.checked;
+          persistDraft();
+        });
+
+        els.lineHighlight.addEventListener('change', () => {
+          state.lineHighlight = els.lineHighlight.checked;
+          els.reader.classList.toggle('line-highlight-on', state.lineHighlight);
+          persistDraft();
+        });
+
+        els.loadBtn.addEventListener('click', loadTextFromInput);
+        els.clearBtn.addEventListener('click', clearAll);
+
+        els.reader.addEventListener('mouseup', () => setTimeout(handleSelectionAnnotate, 0));
+        els.reader.addEventListener('touchend', () => setTimeout(handleSelectionAnnotate, 0));
+        els.reader.addEventListener('click', onReaderClick);
+        els.reader.addEventListener('dblclick', onReaderDoubleClick);
+
+        els.annotationList.addEventListener('click', event => {
+          const copyBtn = event.target.closest('.list-copy-btn');
+          if (copyBtn) {
+            const ann = getAnnotationById(copyBtn.dataset.annId);
+            if (ann) copyText(buildAiPrompt(ann), 'AI 提问已复制。', '复制问 AI 成功');
+            return;
+          }
+          const editBtn = event.target.closest('.list-edit-btn');
+          if (editBtn) openEditModal(editBtn.dataset.annId);
+        });
+
+        els.copyTxtBtn.addEventListener('click', () => copyText(createTextFileContent(), 'TXT 内容已复制。'));
+        els.downloadTxtBtn.addEventListener('click', () => {
+          downloadBlob(createTextFileContent(), 'text/plain;charset=utf-8', buildFilename('txt'));
+          showStatus('TXT 已下载。');
+        });
+        els.exportJsonBtn.addEventListener('click', exportJson);
+        els.copyJsonBtn.addEventListener('click', () => copyText(JSON.stringify(buildExportData(), null, 2), 'JSON 已复制。'));
+        els.importJsonBtn.addEventListener('click', () => els.importJsonInput.click());
+        els.importJsonInput.addEventListener('change', e => {
+          importJsonFile(e.target.files && e.target.files[0]);
+          e.target.value = '';
+        });
+
+        els.modalSaveBtn.addEventListener('click', updateEditingAnnotation);
+        els.modalDeleteBtn.addEventListener('click', () => {
+          if (state.editingAnnotationId) deleteAnnotationById(state.editingAnnotationId);
+        });
+        els.modalBulkDeleteBtn.addEventListener('click', () => {
+          if (state.editingAnnotationId) deleteAnnotationsBySameText(state.editingAnnotationId);
+        });
+        els.modalCancelBtn.addEventListener('click', closeEditModal);
+        els.modalMask.addEventListener('click', e => {
+          if (e.target === els.modalMask) closeEditModal();
+        });
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape' && els.modalMask.classList.contains('show')) closeEditModal();
+        });
+      }
+
+      bindEvents();
+      restoreDraftOnLoad();
+    })();
+  </script>
+</body>
+</html>

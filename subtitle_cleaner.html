@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字幕文本整理工具</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: #f0f4f8;
+      color: #2d3748;
+      min-height: 100vh;
+    }
+    .container { max-width: 860px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h1 { text-align: center; font-size: 1.7rem; color: #1a202c; margin-bottom: 0.4rem; }
+    .subtitle { text-align: center; color: #718096; margin-bottom: 2rem; font-size: 0.9rem; }
+
+    .upload-area {
+      border: 2.5px dashed #a0aec0;
+      border-radius: 14px;
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s;
+      background: #ffffff;
+      margin-bottom: 1.2rem;
+      user-select: none;
+    }
+    .upload-area:hover, .upload-area.drag-over {
+      border-color: #4299e1;
+      background: #ebf8ff;
+    }
+    .upload-icon { font-size: 2.8rem; margin-bottom: 0.8rem; }
+    .upload-text { color: #4a5568; font-size: 1rem; font-weight: 500; }
+    .upload-hint { color: #a0aec0; font-size: 0.82rem; margin-top: 0.5rem; }
+
+    .file-info {
+      background: #ebf8ff;
+      border: 1px solid #bee3f8;
+      border-radius: 10px;
+      padding: 0.7rem 1.1rem;
+      margin-bottom: 1.1rem;
+      display: none;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.9rem;
+    }
+    .file-info.show { display: flex; }
+    .file-badge {
+      margin-left: auto;
+      background: #4299e1;
+      color: white;
+      padding: 2px 10px;
+      border-radius: 5px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+
+    .settings {
+      background: white;
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.2rem;
+      display: none;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .settings.show { display: block; }
+    .settings h3 { margin-bottom: 1rem; color: #4a5568; font-size: 0.92rem; font-weight: 600; }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 0.8rem;
+      flex-wrap: wrap;
+    }
+    .setting-label { font-size: 0.88rem; color: #4a5568; min-width: 190px; }
+    input[type=range] {
+      flex: 1;
+      min-width: 120px;
+      accent-color: #4299e1;
+    }
+    .range-value { font-weight: 700; color: #4299e1; min-width: 36px; font-size: 0.95rem; }
+    .setting-unit { font-size: 0.85rem; color: #718096; }
+
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 0.85rem;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .btn-primary { background: #4299e1; color: white; margin-bottom: 1rem; }
+    .btn-primary:hover:not(:disabled) { background: #2b6cb0; transform: translateY(-1px); }
+    .btn-primary:disabled { background: #cbd5e0; cursor: not-allowed; color: #a0aec0; }
+    .btn-download { background: #38a169; color: white; display: none; margin-bottom: 0; }
+    .btn-download.show { display: block; }
+    .btn-download:hover { background: #276749; transform: translateY(-1px); }
+
+    .preview {
+      background: white;
+      border-radius: 14px;
+      padding: 1.5rem 1.6rem;
+      margin-top: 1.4rem;
+      display: none;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .preview.show { display: block; }
+    .preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.9rem;
+    }
+    .preview h3 { color: #2d3748; font-size: 1rem; }
+    .stats { display: flex; gap: 0.7rem; flex-wrap: wrap; }
+    .stat-item {
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 0.3rem 0.9rem;
+      font-size: 0.82rem;
+      color: #718096;
+    }
+    .stat-item b { color: #2d3748; }
+
+    .preview-text {
+      white-space: pre-wrap;
+      font-size: 0.93rem;
+      line-height: 1.9;
+      color: #2d3748;
+      max-height: 480px;
+      overflow-y: auto;
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 1.1rem 1.3rem;
+    }
+
+    .divider { height: 1px; background: #e2e8f0; margin: 1.2rem 0; }
+    .error-msg { color: #c53030; background: #fff5f5; border: 1px solid #fed7d7; border-radius: 8px; padding: 0.8rem 1rem; font-size: 0.88rem; margin-bottom: 1rem; display: none; }
+    .error-msg.show { display: block; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🎬 字幕文本整理工具</h1>
+  <p class="subtitle">上传 YouTube 下载的 SRT 或 TXT 字幕文件，自动整理为适合阅读的格式</p>
+
+  <div class="upload-area" id="uploadArea">
+    <div class="upload-icon">📂</div>
+    <div class="upload-text">点击上传，或将文件拖拽到此处</div>
+    <div class="upload-hint">支持 .srt（含时间戳）和 .txt（纯文本字幕）</div>
+    <input type="file" id="fileInput" accept=".srt,.txt" style="display:none">
+  </div>
+
+  <div class="file-info" id="fileInfo">
+    <span>📄</span>
+    <span id="fileName" style="font-weight:500;"></span>
+    <span class="file-badge" id="fileType"></span>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="settings" id="settings">
+    <h3>⚙️ 整理选项</h3>
+    <div class="setting-row">
+      <span class="setting-label">每段包含的句子数量</span>
+      <input type="range" id="sentencesPerPara" min="2" max="10" value="5"
+             oninput="document.getElementById('spVal').textContent=this.value">
+      <span class="range-value" id="spVal">5</span>
+      <span class="setting-unit">句 / 段</span>
+    </div>
+    <div class="setting-row srt-only" id="srtSetting" style="display:none">
+      <span class="setting-label">新段落触发间隔（仅 SRT）</span>
+      <input type="range" id="paraGap" min="0.5" max="6" value="1.5" step="0.5"
+             oninput="document.getElementById('pgVal').textContent=this.value">
+      <span class="range-value" id="pgVal">1.5</span>
+      <span class="setting-unit">秒</span>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">清理填充词（Um / Uh / Like）</span>
+      <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;min-width:unset;">
+        <input type="checkbox" id="cleanFillers" style="width:16px;height:16px;accent-color:#4299e1;">
+        <span style="font-size:0.88rem;color:#4a5568;">开启清理</span>
+      </label>
+    </div>
+  </div>
+
+  <button class="btn btn-primary" id="processBtn" disabled>✨ 开始整理</button>
+  <button class="btn btn-download" id="downloadBtn">⬇️ 下载整理后的 TXT 文件</button>
+
+  <div class="preview" id="preview">
+    <div class="preview-header">
+      <h3>📖 预览</h3>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="preview-text" id="previewText"></div>
+  </div>
+</div>
+
+<script>
+  let fileContent = '', fileType = '', processedText = '', originalFileName = '';
+
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput  = document.getElementById('fileInput');
+  const processBtn = document.getElementById('processBtn');
+  const downloadBtn= document.getElementById('downloadBtn');
+  const errorMsg   = document.getElementById('errorMsg');
+
+  uploadArea.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+  uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('drag-over'); });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('drag-over'));
+  uploadArea.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  function showError(msg) {
+    errorMsg.textContent = msg;
+    errorMsg.classList.add('show');
+  }
+  function clearError() { errorMsg.classList.remove('show'); }
+
+  function handleFile(file) {
+    clearError();
+    originalFileName = file.name.replace(/\.[^\.]+$/, '');
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['srt', 'txt'].includes(ext)) { showError('❌ 请上传 .srt 或 .txt 格式的文件！'); return; }
+    fileType = ext;
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileType').textContent = ext.toUpperCase();
+    document.getElementById('fileInfo').classList.add('show');
+    document.getElementById('settings').classList.add('show');
+    document.getElementById('srtSetting').style.display = ext === 'srt' ? 'flex' : 'none';
+    document.getElementById('preview').classList.remove('show');
+    downloadBtn.classList.remove('show');
+    const reader = new FileReader();
+    reader.onload = e => { fileContent = e.target.result; processBtn.disabled = false; };
+    reader.onerror = () => showError('文件读取失败，请重试。');
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  processBtn.addEventListener('click', () => {
+    clearError();
+    const spp = parseInt(document.getElementById('sentencesPerPara').value);
+    const gap = parseFloat(document.getElementById('paraGap').value);
+    const clean = document.getElementById('cleanFillers').checked;
+    try {
+      processedText = fileType === 'srt' ? processSRT(fileContent, gap, spp, clean) : processTXT(fileContent, spp, clean);
+      showPreview(processedText);
+      downloadBtn.classList.add('show');
+    } catch(e) {
+      showError('处理失败：' + e.message);
+    }
+  });
+
+  downloadBtn.addEventListener('click', () => {
+    const blob = new Blob([processedText], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = originalFileName + '_整理版.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  // ── Utilities ──────────────────────────────────────────────
+
+  function tsToSec(ts) {
+    const [hms, ms] = ts.replace('.', ',').split(',');
+    const [h, m, s] = hms.split(':').map(Number);
+    return h * 3600 + m * 60 + s + (Number(ms) || 0) / 1000;
+  }
+
+  function cleanText(t) { return t.replace(/<[^>]+>/g, '').replace(/\{[^}]+\}/g, '').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim(); }
+
+  const FILLERS = /\b(um+|uh+|er+|ah+|like,?\s|you know,?\s|i mean,?\s|kind of,?\s|sort of,?\s)/gi;
+
+  function maybeCleanFillers(text, clean) {
+    if (!clean) return text;
+    return text.replace(FILLERS, '').replace(/\s{2,}/g, ' ').trim();
+  }
+
+  // Split text into sentences, preserving abbreviations heuristically
+  function splitSentences(text) {
+    text = text.replace(/\s+/g, ' ').trim();
+    if (!text) return [];
+    const raw = text.split(/(?<=[.!?]["\'\)]?)\s+(?=[A-Z'"])/);
+    return raw.map(s => s.trim()).filter(Boolean);
+  }
+
+  function groupIntoParagraphs(sentences, spp) {
+    const paras = [];
+    for (let i = 0; i < sentences.length; i += spp)
+      paras.push(sentences.slice(i, i + spp).join(' '));
+    return paras;
+  }
+
+  // ── SRT ────────────────────────────────────────────────────
+
+  function parseSRT(content) {
+    content = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const blocks = content.trim().split(/\n\s*\n/);
+    const entries = [];
+    for (const block of blocks) {
+      const lines = block.trim().split('\n').map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) continue;
+      let i = /^\d+$/.test(lines[0]) ? 1 : 0;
+      if (i >= lines.length || !lines[i].includes('-->')) continue;
+      const m = lines[i].match(/(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})/);
+      if (!m) continue;
+      const text = cleanText(lines.slice(i + 1).join(' '));
+      if (text) entries.push({ start: tsToSec(m[1]), end: tsToSec(m[2]), text });
+    }
+    return entries;
+  }
+
+  function processSRT(content, paraGap, spp, clean) {
+    const entries = parseSRT(content);
+    if (!entries.length) throw new Error('未能解析到字幕块，请检查 SRT 文件格式。');
+
+    // Merge entries, split paragraphs on silence gaps
+    const rawParas = [];
+    let cur = entries[0].text;
+
+    for (let i = 1; i < entries.length; i++) {
+      const gap = entries[i].start - entries[i-1].end;
+      const endsOK = /[.!?]\s*$/.test(cur);
+      if (gap >= paraGap && endsOK) {
+        rawParas.push(cur.trim());
+        cur = entries[i].text;
+      } else {
+        cur += ' ' + entries[i].text;
+      }
+    }
+    if (cur.trim()) rawParas.push(cur.trim());
+
+    const sentences = [];
+    for (const p of rawParas) sentences.push(...splitSentences(maybeCleanFillers(p, clean)));
+
+    return groupIntoParagraphs(sentences, spp).join('\n\n');
+  }
+
+  // ── TXT ────────────────────────────────────────────────────
+
+  function joinBrokenLines(lines) {
+    if (!lines.length) return '';
+    let out = lines[0];
+    for (let i = 1; i < lines.length; i++) {
+      // Always join with space — line breaks in caption TXT are just word-wrap artefacts
+      out += ' ' + lines[i];
+    }
+    return out;
+  }
+
+  function processTXT(content, spp, clean) {
+    content = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    // Respect intentional paragraph breaks (double newlines), but otherwise join lines
+    const rawParas = content.trim().split(/\n{2,}/);
+    const sentences = [];
+    for (const para of rawParas) {
+      const lines = para.split('\n').map(l => l.trim()).filter(Boolean);
+      const joined = maybeCleanFillers(joinBrokenLines(lines), clean);
+      sentences.push(...splitSentences(joined));
+    }
+    if (!sentences.length) throw new Error('未能提取到文本内容，请检查文件。');
+    return groupIntoParagraphs(sentences, spp).join('\n\n');
+  }
+
+  // ── Preview ─────────────────────────────────────────────────
+
+  function showPreview(text) {
+    document.getElementById('previewText').textContent = text;
+    const paras = text.split('\n\n').filter(p => p.trim()).length;
+    const words  = text.split(/\s+/).filter(Boolean).length;
+    const sents  = text.split(/[.!?]+/).filter(s => s.trim()).length;
+    document.getElementById('stats').innerHTML =
+      `<div class="stat-item"><b>${paras}</b> 段</div>
+       <div class="stat-item"><b>~${sents}</b> 句</div>
+       <div class="stat-item"><b>~${words}</b> 词</div>`;
+    const preview = document.getElementById('preview');
+    preview.classList.add('show');
+    preview.scrollIntoView({ behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>
