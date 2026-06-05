@@ -6,11 +6,11 @@
 
 ## ✨ 功能
 
-### 🎯 Chrome 扩展 (开发中)
+### 🎯 Chrome 扩展
 - **网页文本标注** —— 在任意网页选中文本，标注生词、词组、长难句
 - **AI 智能分析** —— 选中内容一键发送给 AI（DeepSeek），基于成熟 Prompt 策略生成 Anki 卡片
-- **Anki 自动导入** —— 通过 AnkiConnect 将卡片自动导入到指定牌组
-- **网页端 Anki 复习** —— 在浏览器中直接背诵和复习 Anki 卡片
+- **一键导入牌组** —— AI 分析结果的 Anki 卡片区块附带「导入牌组」按钮，通过 AnkiConnect 直接写入指定牌组
+- **网页端 Anki 复习** *(规划中)* —— 在浏览器中直接背诵和复习 Anki 卡片
 
 ### 🤖 AI Prompt 库 (`prompts/`)
 - `anki-v9.txt` — 基于语块的 Anki 卡片生成系统（V9，最成熟的版本）
@@ -84,7 +84,12 @@ EnglishLearningTools/
 │   ├── text-annotator-mobile.html
 │   └── subtitle-cleaner.html
 │
-├── extension/          # 🚧 Chrome 扩展
+├── extension/          # Chrome 扩展 (Manifest V3)
+│   ├── content.js      # 内容脚本：标注 + AI 弹窗 + Anki 导入
+│   ├── background.js   # Service Worker：数据管理 + AnkiConnect 代理
+│   ├── popup/          # 扩展弹窗
+│   ├── options/        # 设置页面（API Key、Anki 配置）
+│   └── styles/         # 标注与弹窗样式
 ├── backend/            # 🚧 Spring Boot 后端
 └── docs/               # 项目文档
 ```
@@ -110,6 +115,6 @@ EnglishLearningTools/
 
 ## 📌 项目状态
 
-当前阶段：**Chrome 扩展开发**（专注网页端，暂不考虑 macOS/Windows/Android/iOS 原生 App）
+当前阶段：**Chrome 扩展迭代** — 标注 → AI 分析 → Anki 导入 闭环已跑通，持续优化 UX 和稳定性
 
 > ⭐ *一个人的英语学习工程，用 AI 和工具链把输入效率提到极致。*
