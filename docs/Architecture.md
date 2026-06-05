@@ -108,7 +108,8 @@ AI 提示词库，驱动 AI 英语教练行为。
 
 | File | Version | Purpose |
 |------|---------|---------|
-| `anki-v9.txt` | V9 | Anki 卡片生成（核心，最成熟） |
+| `anki-v10.txt` | V10 | Anki 卡片生成（结构化输出，当前默认） |
+| `anki-v9.txt` | V9 | Anki 卡片生成（保留备用） |
 | `dictionary-v4.txt` | V4 | 多目标单词/词组解析 |
 | `coach-prompt.md` | - | 两阶段英语教练（解析 + 批改） |
 | `subtitle-prompt.txt` | - | YouTube 字幕清洗 |
@@ -252,7 +253,8 @@ EnglishLearningTools/
 │   │   │       ├── application.yml
 │   │   │       ├── application-local.yml            # 本地配置（Git ignored）
 │   │   │       ├── prompts/
-│   │   │       │   └── anki-v9.txt                  # 从项目根目录 prompts/ 复制
+│   │   │       │   ├── anki-v10.txt                 # 从项目根目录 prompts/ 复制（当前默认）
+│   │   │       │   └── anki-v9.txt                  # 从项目根目录 prompts/ 复制（保留）
 │   │   │       ├── logback-spring.xml               # ✅ 日志配置
 │   │   │       └── schema.sql                       # 🔲 待实现
 │   │   └── test/
@@ -268,7 +270,8 @@ EnglishLearningTools/
 │   └── data/                          # H2 database files (gitignored)
 │
 ├── prompts/                           # AI Prompt library
-│   ├── anki-v9.txt                    # Core: Anki card generation (V9)
+│   ├── anki-v10.txt                   # Core: Anki card generation (V10, current default)
+│   ├── anki-v9.txt                    # Core: Anki card generation (V9, retained for rollback)
 │   ├── dictionary-v4.txt              # Word/phrase analysis (V4)
 │   ├── coach-prompt.md                # Two-stage coach
 │   └── subtitle-prompt.txt            # Subtitle cleaning
