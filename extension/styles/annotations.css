@@ -110,3 +110,54 @@
   height: 18px;
   background: #d0d0d0;
 }
+
+/* ===== AI 分析悬浮按钮 ===== */
+#__elt_ai_btn {
+  position: fixed;
+  z-index: 2147483646;
+  padding: 4px 12px;
+  background: #5b6abf;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(91, 106, 191, 0.35);
+  display: none;
+  pointer-events: auto;
+  line-height: 1.6;
+  transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+  user-select: none;
+}
+
+#__elt_ai_btn:hover {
+  background: #4a59b0;
+  box-shadow: 0 3px 12px rgba(91, 106, 191, 0.5);
+  transform: translateY(-1px);
+}
+
+#__elt_ai_btn:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 4px rgba(91, 106, 191, 0.3);
+}
+
+#__elt_ai_btn.copied {
+  background: #27ae60;
+  box-shadow: 0 2px 8px rgba(39, 174, 96, 0.35);
+}
+
+#__elt_ai_btn.failed {
+  background: #c0392b;
+  box-shadow: 0 2px 8px rgba(192, 57, 43, 0.35);
+}
+
+/* 标注悬停提示 — 轻微 bright 提示可点击 */
+[data-ann-id] {
+  position: relative;
+}
+
+[data-ann-id]:hover {
+  filter: brightness(0.95);
+}

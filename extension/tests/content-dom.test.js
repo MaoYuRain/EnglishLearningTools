@@ -447,8 +447,7 @@ describe('highlightRange()', () => {
     expect(annSpan.textContent).toBe('Hello world.');
   });
 
-  test('失败时返回 false（跨元素无法 surroundContents）', () => {
-    // surroundContents 在 range 跨两个不同元素时会失败
+  test('跨多 TextNode 选区成功包裹（extractContents 兼容）', () => {
     const container = document.createElement('div');
     const span1 = document.createElement('span');
     span1.textContent = 'Hello ';
@@ -463,7 +462,12 @@ describe('highlightRange()', () => {
     range.setEnd(span2.firstChild, 5);
 
     const result = highlightRange(range, 'ann-1', 'word');
-    expect(result).toBe(false);
+    expect(result).toBe(true);
+
+    // 内容被包裹到 span 中
+    const annSpan = container.querySelector('.ann-word');
+    expect(annSpan).not.toBeNull();
+    expect(annSpan.textContent).toBe('Hello World');
   });
 });
 

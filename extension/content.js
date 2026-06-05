@@ -14,12 +14,12 @@ let _dblClickFlag = false; // 双击标记，防止 mouseup 重复标注
 
 function isWordChar(char) {
   if (typeof char !== 'string' || char.length === 0) return false;
-  return /[A-Za-z0-9À-ɏͰ-Ͽ'\-—]/.test(char);
+  return /[A-Za-z0-9À-ɏͰ-Ͽ'\-–]/.test(char);
 }
 
 function isPunctBoundary(char) {
   if (typeof char !== 'string' || char.length === 0) return false;
-  return /[,.;:?!()\[\]{}<>"「」『』【】《》‘’“”]/.test(char);
+  return /[,.;:?!()\[\]{}<>"「」『』【】《》‘’“”—–]/.test(char);
 }
 
 function countWords(text) {
@@ -245,9 +245,458 @@ function clipRangeToPrefix(range, prefix) {
   return range;
 }
 
+// ===== AI 分析 — 上下文提取工具 =====
+
+/**
+ * 从标注元素向上查找到最近的块级容器（段落、div 等）
+ * @param {HTMLElement} spanEl 标注 <span> 元素
+ * @returns {HTMLElement|null}
+ */
+function findContextElement(spanEl) {
+  const blockTags = ['P', 'DIV', 'ARTICLE', 'SECTION', 'LI', 'BLOCKQUOTE', 'TD', 'TH',
+    'H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
+  let el = spanEl.parentElement;
+  while (el && el !== document.body) {
+    if (blockTags.includes(el.tagName)) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 通过 DOM TreeWalker 精确定位标注在段落中的位置，扩展到所在句子
+ * @param {HTMLElement} spanEl
+ * @returns {string} 包含标注的完整句子
+ */
+function getContainingSentence(spanEl) {
+  const contextEl = findContextElement(spanEl);
+  if (!contextEl) return spanEl.textContent.trim();
+
+  // 用 TreeWalker 遍历 contextEl 内的所有文本节点，构建全文并定位标注位置
+  let fullText = '';
+  let annStart = -1;
+  let annEnd = -1;
+
+  const walker = document.createTreeWalker(contextEl, NodeFilter.SHOW_TEXT, null, false);
+  let node;
+  while ((node = walker.nextNode())) {
+    const text = node.textContent;
+    const startPos = fullText.length;
+    fullText += text;
+
+    // 该文本节点是否在标注 span 内
+    if (spanEl.contains(node.parentNode)) {
+      if (annStart === -1) annStart = startPos;
+      annEnd = startPos + text.length;
+    }
+  }
+
+  // 未找到标注位置 → 回退
+  if (annStart < 0) return spanEl.textContent.trim();
+
+  // 向前扩展到句子开头
+  const sEnd = /[.!?]/;
+  let s = annStart;
+  while (s > 0 && !sEnd.test(fullText[s - 1])) s--;
+  // 跳过标点后的空白
+  while (s < fullText.length && /\s/.test(fullText[s])) s++;
+
+  // 向后扩展到句子结尾
+  let e = annEnd;
+  while (e < fullText.length && !sEnd.test(fullText[e])) e++;
+  if (e < fullText.length) e++; // 包含标点
+
+  const sentence = fullText.slice(s, e).trim();
+  return sentence || spanEl.textContent.trim();
+}
+
+/**
+ * 获取标注所在的段落上下文（含截断）
+ * @param {HTMLElement} spanEl
+ * @param {number} [maxLen=400] 最大字符数
+ * @returns {string}
+ */
+function getContextParagraph(spanEl, maxLen = 400) {
+  const contextEl = findContextElement(spanEl);
+  if (!contextEl) return spanEl.textContent.trim();
+
+  const fullText = contextEl.textContent.trim();
+  const myText = spanEl.textContent.trim();
+
+  if (fullText.length <= maxLen) return fullText;
+
+  // 超长 → 以标注为中心截断
+  const idx = fullText.indexOf(myText);
+  if (idx < 0) return fullText.slice(0, maxLen) + '...';
+
+  const half = Math.floor((maxLen - 3) / 2);
+  let s = Math.max(0, idx - half);
+  let e = Math.min(fullText.length, idx + myText.length + half);
+
+  let result = fullText.slice(s, e).trim();
+  if (s > 0) result = '...' + result;
+  if (e < fullText.length) result += '...';
+
+  return result;
+}
+
+/**
+ * 收集标注所在句子内的完整上下文（单次 TreeWalker 遍历）
+ * 返回句子文本、段落上下文、句子内所有标注文本（从左到右）
+ * @param {HTMLElement} spanEl
+ * @returns {{ sentenceText: string, contextText: string|null, annotations: string[] }}
+ */
+function collectAnnotationContext(spanEl) {
+  const contextEl = findContextElement(spanEl);
+  if (!contextEl) {
+    return {
+      sentenceText: spanEl.textContent.trim(),
+      contextText: null,
+      annotations: [spanEl.textContent.trim()],
+    };
+  }
+
+  const type = spanEl.className.replace('ann-', '');
+  const thisAnnId = spanEl.dataset.annId;
+
+  // 一次遍历：构建全文 + 记录所有标注的字符偏移
+  let fullText = '';
+  const annEntries = [];
+  let thisAnnStart = -1, thisAnnEnd = -1;
+
+  const walker = document.createTreeWalker(contextEl, NodeFilter.SHOW_TEXT, null, false);
+  let node;
+  while ((node = walker.nextNode())) {
+    const text = node.textContent;
+    const startPos = fullText.length;
+    fullText += text;
+
+    // 检查该文本节点是否在某个标注 span 内
+    let annParent = node.parentNode;
+    while (annParent && annParent !== contextEl) {
+      if (annParent.nodeType === 1 && annParent.hasAttribute('data-ann-id')) {
+        const annId = annParent.dataset.annId;
+        const annText = annParent.textContent.trim();
+        const existing = annEntries.find(e => e.id === annId);
+        if (existing) {
+          existing.end = startPos + text.length;
+        } else {
+          annEntries.push({ id: annId, text: annText, start: startPos, end: startPos + text.length });
+        }
+        if (annId === thisAnnId) {
+          if (thisAnnStart === -1) thisAnnStart = startPos;
+          thisAnnEnd = startPos + text.length;
+        }
+        break;
+      }
+      annParent = annParent.parentNode;
+    }
+  }
+
+  // 找不到当前标注 → 回退
+  if (thisAnnStart < 0) {
+    return {
+      sentenceText: spanEl.textContent.trim(),
+      contextText: fullText.trim(),
+      annotations: [spanEl.textContent.trim()],
+    };
+  }
+
+  // 检测 <br> 分隔：若 contextEl 内有多行，将范围缩窄到标注所在行
+  const brs = contextEl.querySelectorAll('br');
+  if (brs.length > 0 && thisAnnStart > 0) {
+    // 用 SHOW_ALL TreeWalker 定位所有 <br> 在 fullText 中的位置
+    const brPositions = [0];
+    let walkPos = 0;
+    const allWalker = document.createTreeWalker(contextEl, NodeFilter.SHOW_ALL, {
+      acceptNode(n) {
+        if (n.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        if (n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR') return NodeFilter.FILTER_ACCEPT;
+        return NodeFilter.FILTER_SKIP;
+      },
+    }, false);
+    let n;
+    while ((n = allWalker.nextNode())) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        walkPos += n.textContent.length;
+      } else if (n.tagName === 'BR') {
+        brPositions.push(walkPos);
+      }
+    }
+    brPositions.push(fullText.length);
+
+    // 找到标注所在的行区间
+    for (let i = 0; i < brPositions.length - 1; i++) {
+      if (thisAnnStart >= brPositions[i] && thisAnnStart < brPositions[i + 1]) {
+        const offset = brPositions[i];
+        const sectionText = fullText.slice(offset, brPositions[i + 1]);
+        // 仅当本行有实质内容时才缩窄范围
+        if (sectionText.trim().length > 0) {
+          fullText = sectionText;
+          thisAnnStart -= offset;
+          thisAnnEnd -= offset;
+          annEntries.forEach(e => { e.start -= offset; e.end -= offset; });
+        }
+        break;
+      }
+    }
+  }
+
+  // 确定句子边界
+  let sentenceStart, sentenceEnd;
+
+  // 智能句尾检测：`. ! ?` 但 `.` 后跟小写/数字不算（如 "1.x", "e.g."）
+  function isSentenceEndChar(text, pos) {
+    const ch = text[pos];
+    if (ch === '!' || ch === '?') return true;
+    if (ch !== '.') return false;
+    let next = pos + 1;
+    while (next < text.length && /\s/.test(text[next])) next++;
+    if (next >= text.length) return true;
+    // 句点后跟小写字母或数字 → 缩写/版本号；其余（大写、emoji、符号等）→ 真句尾
+    return !/[a-z0-9]/.test(text[next]);
+  }
+
+  if (type === 'sentence') {
+    // 长难句：标注本身就是一个句子
+    sentenceStart = thisAnnStart;
+    sentenceEnd = thisAnnEnd;
+  } else {
+    // 单词/词组：扩展到所在句子边界
+    sentenceStart = thisAnnStart;
+    while (sentenceStart > 0 && !isSentenceEndChar(fullText, sentenceStart - 1)) sentenceStart--;
+    while (sentenceStart < fullText.length && /\s/.test(fullText[sentenceStart])) sentenceStart++;
+
+    sentenceEnd = thisAnnEnd;
+    while (sentenceEnd < fullText.length && !isSentenceEndChar(fullText, sentenceEnd)) sentenceEnd++;
+    if (sentenceEnd < fullText.length) sentenceEnd++;
+  }
+
+  const sentenceText = fullText.slice(sentenceStart, sentenceEnd).trim();
+
+  // 收集句子内的所有标注文本（去重 + 按左到右排序）
+  const annotations = annEntries
+    .filter(ann => ann.start >= sentenceStart && ann.end <= sentenceEnd)
+    .sort((a, b) => a.start - b.start)
+    .map(ann => ann.text)
+    .filter((text, idx, arr) => arr.indexOf(text) === idx);
+
+  // 段落全文（当段落即句子时设为 null，避免输出无聊的 context:）
+  const paraText = fullText.trim();
+  const contextText = (paraText !== sentenceText) ? paraText : null;
+
+  return {
+    sentenceText,
+    contextText,
+    annotations: annotations.length > 0 ? annotations : [spanEl.textContent.trim()],
+  };
+}
+
+// ===== AI 分析 — 悬浮按钮组件 =====
+
+let _aiButton = null;          // 按钮 DOM 元素
+let _aiButtonTimer = null;     // mouseleave 延迟隐藏计时器
+let _currentAnnEl = null;      // 当前悬停的标注元素
+
+/**
+ * 创建 AI 分析悬浮按钮（单例）
+ * @returns {HTMLElement}
+ */
+function createAiButton() {
+  if (_aiButton && _aiButton.isConnected) return _aiButton;
+
+  const btn = document.createElement('div');
+  btn.id = '__elt_ai_btn';
+  btn.className = 'ai-btn';
+  btn.textContent = 'AI 分析';
+
+  // 鼠标进入按钮 → 取消隐藏计时器
+  btn.addEventListener('mouseenter', () => {
+    clearTimeout(_aiButtonTimer);
+  });
+
+  // 鼠标离开按钮 → 延迟隐藏
+  btn.addEventListener('mouseleave', () => {
+    scheduleHideAiButton();
+  });
+
+  // 点击 → AI 分析（实际逻辑在 handleAiAnalysis 中）
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (_currentAnnEl) {
+      handleAiAnalysis(_currentAnnEl);
+    }
+  });
+
+  document.documentElement.appendChild(btn);
+  _aiButton = btn;
+  return btn;
+}
+
+/**
+ * 在标注元素附近显示 AI 按钮
+ * @param {HTMLElement} spanEl
+ */
+function showAiButton(spanEl) {
+  clearTimeout(_aiButtonTimer);
+  _currentAnnEl = spanEl;
+
+  const btn = createAiButton();
+  const rect = spanEl.getBoundingClientRect();
+
+  // 定位：标注下方居中
+  btn.style.left = `${Math.max(0, rect.left + rect.width / 2 - 32)}px`;
+  btn.style.top = `${rect.bottom + 4}px`;
+  btn.className = 'ai-btn';
+  btn.textContent = 'AI 分析';
+  btn.style.display = 'block';
+}
+
+/**
+ * 计划延迟隐藏 AI 按钮（鼠标从标注/按钮上移开时）
+ */
+function scheduleHideAiButton() {
+  clearTimeout(_aiButtonTimer);
+  _aiButtonTimer = setTimeout(() => {
+    if (_aiButton) {
+      _aiButton.style.display = 'none';
+    }
+    _currentAnnEl = null;
+  }, 200);
+}
+
+/**
+ * 清除 AI 按钮的引用（DOM 元素由使用者移除）
+ */
+function disposeAiButton() {
+  clearTimeout(_aiButtonTimer);
+  if (_aiButton && _aiButton.isConnected) {
+    _aiButton.remove();
+  }
+  _aiButton = null;
+  _currentAnnEl = null;
+}
+
+// ===== AI 分析核心逻辑 =====
+
+/**
+ * 处理 AI 分析：按类型组装文本并复制到剪贴板
+ *
+ * 格式：
+ *   单词/词组 → <所在句子>\n\nexplain: <句子内所有标注文本（逗号分隔）>
+ *   长难句有段落上下文 → context: <段落>\n\nexplain: <句子>
+ *   长难句无段落上下文 → explain: <句子>
+ * @param {HTMLElement} spanEl 标注 <span> 元素
+ */
+function handleAiAnalysis(spanEl) {
+  const type = spanEl.className.replace('ann-', '');
+  const ctx = collectAnnotationContext(spanEl);
+
+  let output = '';
+
+  if (type === 'sentence') {
+    if (ctx.contextText) {
+      output = `context: ${ctx.contextText}\n\nexplain: ${ctx.sentenceText}`;
+    } else {
+      output = `explain: ${ctx.sentenceText}`;
+    }
+  } else {
+    output = `${ctx.sentenceText}\n\nexplain: ${ctx.annotations.join(',')}`;
+  }
+
+  copyToClipboard(output)
+    .then(() => showButtonFeedback('✓ 已复制', 'copied'))
+    .catch(() => showButtonFeedback('✗ 复制失败', 'failed'));
+}
+
+/**
+ * 复制文本到系统剪贴板（优先 Clipboard API，降级到 execCommand）
+ * @param {string} text
+ * @returns {Promise<void>}
+ */
+function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text);
+  }
+  // Fallback: 使用 textarea + execCommand
+  return new Promise((resolve, reject) => {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      resolve();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+/**
+ * 显示按钮反馈状态（成功/失败）
+ * @param {string} label 临时文本
+ * @param {'copied'|'failed'} state CSS 类名
+ */
+function showButtonFeedback(label, state) {
+  if (!_aiButton) return;
+  const oldClass = _aiButton.className;
+  _aiButton.className = `ai-btn ${state}`;
+  _aiButton.textContent = label;
+  _aiButton.style.display = 'block';
+
+  // 1.5 秒后恢复
+  setTimeout(() => {
+    if (_aiButton) {
+      _aiButton.className = 'ai-btn';
+      _aiButton.textContent = 'AI 分析';
+      // 如果鼠标已离开，延迟后隐藏
+      scheduleHideAiButton();
+    }
+  }, 1500);
+}
+
+// ===== 标注 Hover 事件处理 =====
+
+/**
+ * 鼠标进入标注元素 → 显示 AI 分析按钮
+ * 使用捕获阶段事件代理（mouseenter 不冒泡，需捕获）
+ */
+function onAnnotationEnter(e) {
+  if (!enabled) return;
+  const spanEl = e.target.closest('[data-ann-id]');
+  if (!spanEl) return;
+  showAiButton(spanEl);
+}
+
+/**
+ * 鼠标离开标注元素 → 延迟隐藏 AI 按钮
+ */
+function onAnnotationLeave(e) {
+  if (!enabled) return;
+  const spanEl = e.target.closest('[data-ann-id]');
+  if (!spanEl) return;
+  scheduleHideAiButton();
+}
+
 // ===== 初始化 =====
 function init() {
   document.addEventListener('mouseup', onMouseUp);
+
+  // 标注悬停 → AI 分析按钮（事件代理）
+  document.addEventListener('mouseenter', onAnnotationEnter, true);
+  document.addEventListener('mouseleave', onAnnotationLeave, true);
+
+  // 滚动时隐藏 AI 按钮
+  window.addEventListener('scroll', () => {
+    if (_aiButton && _aiButton.style.display !== 'none') {
+      scheduleHideAiButton();
+    }
+  }, true);
 }
 
 // ===== 鼠标事件 — 划词自动静默标注 =====
@@ -372,12 +821,19 @@ function doAnnotation(type, range, text) {
 // ===== 高亮渲染（成功返回 true，失败返回 false）=====
 function highlightRange(range, id, type) {
   try {
+    const text = range.toString().trim();
+    if (!text) return false;
+
     const span = document.createElement('span');
     span.className = `ann-${type}`;
     span.dataset.annId = id;
-    span.title = `[${type}] ${range.toString().trim()}`;
+    span.title = `[${type}] ${text}`;
 
-    range.surroundContents(span);
+    // 用 extractContents + insertNode 替代 surroundContents，
+    // 解决跨多 TextNode 选区的兼容问题
+    const fragment = range.extractContents();
+    span.appendChild(fragment);
+    range.insertNode(span);
     return true;
   } catch (e) {
     console.warn('[ELT] highlight error:', e.message);

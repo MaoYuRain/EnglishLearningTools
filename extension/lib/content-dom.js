@@ -18,12 +18,12 @@ export const ANNOTATION_TYPES = Object.freeze({
 
 export function isWordChar(char) {
   if (typeof char !== 'string' || char.length === 0) return false;
-  return /[A-Za-z0-9À-ɏͰ-Ͽ'\-—]/.test(char);
+  return /[A-Za-z0-9À-ɏͰ-Ͽ'\-–]/.test(char);
 }
 
 export function isPunctBoundary(char) {
   if (typeof char !== 'string' || char.length === 0) return false;
-  return /[,.;:?!()\[\]{}<>"「」『』【】《》‘’“”]/.test(char);
+  return /[,.;:?!()\[\]{}<>"「」『』【】《》‘’“”—–]/.test(char);
 }
 
 export function countWords(text) {
@@ -268,12 +268,19 @@ export function isInsideAnnotation(range) {
  */
 export function highlightRange(range, id, type) {
   try {
+    const text = range.toString().trim();
+    if (!text) return false;
+
     const span = document.createElement('span');
     span.className = `ann-${type}`;
     span.dataset.annId = id;
-    span.title = `[${type}] ${range.toString().trim()}`;
+    span.title = `[${type}] ${text}`;
 
-    range.surroundContents(span);
+    // 用 extractContents + insertNode 替代 surroundContents，
+    // 解决跨多 TextNode 选区的兼容问题
+    const fragment = range.extractContents();
+    span.appendChild(fragment);
+    range.insertNode(span);
     return true;
   } catch (e) {
     console.warn('[ELT] highlight error:', e.message);
