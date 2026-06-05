@@ -81,22 +81,24 @@ The front-facing tool that lives in the browser.
 
 Local service layer that proxies AI requests and manages Anki & data.
 
-| Layer | Responsibility |
-|-------|---------------|
-| Controller | REST API 端点暴露 |
-| Service | 业务逻辑：AI 调用、Anki 同步、词汇管理 |
-| Repository | H2 数据库持久化（Spring Data JPA） |
-| DTO | API 请求/响应模型 |
+| Layer | Responsibility | Status |
+|-------|---------------|--------|
+| Controller | REST API 端点暴露 | ✅ `AiController` 已实现 |
+| Service | 业务逻辑：AI 调用、Anki 同步、词汇管理 | ✅ `AiService` 已实现 |
+| Repository | H2 数据库持久化（Spring Data JPA） | 🔲 待实现 |
+| DTO | API 请求/响应模型 | ✅ 已实现 |
+| Config | RestTemplate、CORS | ✅ 已实现 |
+| Exception | 全局异常处理 | ✅ 已实现 |
 
 **Key APIs:**
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/ai/analyze` | POST | 发送文本 + Prompt 到 DeepSeek AI，返回分析结果 |
-| `/api/anki/import` | POST | 通过 AnkiConnect 导入卡片到指定牌组 |
-| `/api/anki/decks` | GET | 获取用户 Anki 牌组列表 |
-| `/api/vocabulary` | GET/POST | 词汇库查询/新增 |
-| `/api/prompts` | GET | Prompt 版本列表/内容 |
+| Endpoint | Method | Description | Status |
+|----------|--------|-------------|--------|
+| `/api/ai/analyze` | POST | 发送文本 + Prompt 到 DeepSeek AI，返回分析结果 | ✅ |
+| `/api/anki/import` | POST | 通过 AnkiConnect 导入卡片到指定牌组 | 🔲 |
+| `/api/anki/decks` | GET | 获取用户 Anki 牌组列表 | 🔲 |
+| `/api/vocabulary` | GET/POST | 词汇库查询/新增 | 🔲 |
+| `/api/prompts` | GET | Prompt 版本列表/内容 | 🔲 |
 
 ### 3. Prompts (`prompts/`)
 
@@ -218,23 +220,23 @@ EnglishLearningTools/
 │   │   │   ├── java/com/englishlearning/
 │   │   │   │   ├── EnglishLearningApplication.java
 │   │   │   │   ├── controller/
-│   │   │   │   │   ├── AiController.java
-│   │   │   │   │   ├── AnkiController.java
-│   │   │   │   │   └── VocabularyController.java
+│   │   │   │   │   ├── AiController.java           # ✅ 已实现
+│   │   │   │   │   ├── AnkiController.java         # 🔲 待实现
+│   │   │   │   │   └── VocabularyController.java   # 🔲 待实现
 │   │   │   │   ├── service/
-│   │   │   │   │   ├── AiService.java
-│   │   │   │   │   ├── AnkiService.java
-│   │   │   │   │   └── VocabularyService.java
+│   │   │   │   │   ├── AiService.java              # ✅ 已实现
+│   │   │   │   │   ├── AnkiService.java            # 🔲 待实现
+│   │   │   │   │   └── VocabularyService.java      # 🔲 待实现
 │   │   │   │   ├── model/
-│   │   │   │   │   ├── Vocabulary.java
-│   │   │   │   │   └── Annotation.java
+│   │   │   │   │   ├── Vocabulary.java             # 🔲 待实现
+│   │   │   │   │   └── Annotation.java             # 🔲 待实现
 │   │   │   │   ├── repository/
-│   │   │   │   │   ├── VocabularyRepository.java
-│   │   │   │   │   └── AnnotationRepository.java
+│   │   │   │   │   ├── VocabularyRepository.java   # 🔲 待实现
+│   │   │   │   │   └── AnnotationRepository.java   # 🔲 待实现
 │   │   │   │   ├── dto/
 │   │   │   │   │   ├── AiRequest.java
 │   │   │   │   │   ├── AiResponse.java
-│   │   │   │   │   ├── AnkiImportRequest.java
+│   │   │   │   │   ├── AnkiImportRequest.java      # 🔲 待实现
 │   │   │   │   │   └── ApiResponse.java
 │   │   │   │   ├── config/
 │   │   │   │   │   ├── RestTemplateConfig.java
@@ -244,9 +246,18 @@ EnglishLearningTools/
 │   │   │   │       └── BusinessException.java
 │   │   │   └── resources/
 │   │   │       ├── application.yml
-│   │   │       └── schema.sql
+│   │   │       ├── application-local.yml            # 本地配置（Git ignored）
+│   │   │       ├── prompts/
+│   │   │       │   └── anki-v9.txt                  # 从项目根目录 prompts/ 复制
+│   │   │       └── schema.sql                       # 🔲 待实现
 │   │   └── test/
 │   │       └── java/com/englishlearning/
+│   │           ├── controller/
+│   │           │   └── AiControllerTest.java        # ✅ MockMvc 集成测试
+│   │           ├── dto/
+│   │           │   └── ApiResponseTest.java         # ✅ 单元测试
+│   │           └── service/
+│   │               └── AiServiceTest.java           # ✅ Mock RestTemplate 单元测试
 │   └── data/                          # H2 database files (gitignored)
 │
 ├── prompts/                           # AI Prompt library
