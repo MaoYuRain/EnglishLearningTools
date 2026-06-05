@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <h1 class="title">📖 English Learning Tools</h1>
+      <span class="badge" id="pageCount">0</span>
+    </header>
+
+    <section class="section">
+      <div class="stat-row">
+        <span>当前页面标注</span>
+        <span class="stat-value" id="annCount">-</span>
+      </div>
+      <div class="stat-row">
+        <span>已标注页面</span>
+        <span class="stat-value" id="pageTotal">-</span>
+      </div>
+    </section>
+
+    <section class="section">
+      <label class="toggle-row">
+        <span>标注模式</span>
+        <input type="checkbox" id="toggleEnabled" checked>
+        <span class="toggle-slider"></span>
+      </label>
+    </section>
+
+    <footer class="footer">
+      <button class="btn" id="openOptions">⚙️ 设置</button>
+      <button class="btn btn-secondary" id="openReview">📝 标注列表</button>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

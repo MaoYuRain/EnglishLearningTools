@@ -1,0 +1,112 @@
+/* ===== 标注高亮 ===== */
+.ann-word {
+  background-color: #fff3a3;
+  cursor: pointer;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.ann-phrase {
+  background-color: #bfe1ff;
+  cursor: pointer;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.ann-sentence {
+  background-color: #c7f5c2;
+  cursor: pointer;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* ===== 浮动工具栏 ===== */
+#__elt_toolbar {
+  position: fixed;
+  z-index: 2147483647;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid #d0d0d0;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+#__elt_toolbar.show {
+  display: flex;
+}
+
+#__elt_toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  background: #f8f8f8;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+
+#__elt_toolbar .btn:hover {
+  background: #e8e8e8;
+}
+
+#__elt_toolbar .btn-word {
+  background: #fff3a3;
+  border-color: #e6d87a;
+}
+
+#__elt_toolbar .btn-word:hover {
+  background: #f0e580;
+}
+
+#__elt_toolbar .btn-phrase {
+  background: #bfe1ff;
+  border-color: #8ec5f0;
+}
+
+#__elt_toolbar .btn-phrase:hover {
+  background: #9fd0f5;
+}
+
+#__elt_toolbar .btn-sentence {
+  background: #c7f5c2;
+  border-color: #8edb85;
+}
+
+#__elt_toolbar .btn-sentence:hover {
+  background: #a8eb9f;
+}
+
+#__elt_toolbar .btn-close {
+  border: none;
+  background: transparent;
+  color: #999;
+  min-width: 24px;
+  padding: 0;
+  font-size: 16px;
+}
+
+#__elt_toolbar .btn-close:hover {
+  color: #333;
+}
+
+#__elt_toolbar .toolbar-divider {
+  width: 1px;
+  height: 18px;
+  background: #d0d0d0;
+}
