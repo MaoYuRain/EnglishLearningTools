@@ -6,13 +6,18 @@
 - Database: H2 Database (Embedded mode, zero-install)
 - AI Integration: DeepSeek V4 Flash API
 - Anki Integration: AnkiConnect (Anki Desktop Plugin REST API)
-- Test Framework: JUnit 5 (Backend), manual testing (Extension)
+- Test Framework: JUnit 5 (Backend), Jest (Extension)
+- Logging: Logback (disk rolling, AOP-driven full-chain logging)
 
 ## Build & Run
 ### Backend (Spring Boot)
+> ⚠️ System default Java is 1.8 — always set `JAVA_HOME` to JDK 17.
+
 - Install: `cd backend && mvn install`
-- Run: `cd backend && mvn spring-boot:run`
-- Test: `cd backend && mvn test`
+- Run (dev): `cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@17 mvn spring-boot:run -Dspring-boot.run.profiles=local`
+- Run (prod): `cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@17 mvn spring-boot:run`
+- Test: `cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@17 mvn test`
+- Logs: `backend/logs/ai-business.log` (AI full-chain), `backend/logs/application.log` (all logs)
 
 ### Chrome Extension
 - Load as unpacked extension in Chrome: `chrome://extensions` → Load unpacked → select `extension/` directory
