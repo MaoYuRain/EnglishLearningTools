@@ -479,7 +479,8 @@
 
 /* Anki code block */
 .ai-anki-block {
-  background: #2d2d2d;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
   border-radius: 8px;
   overflow: hidden;
 }
@@ -489,25 +490,26 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: #3d3d3d;
-  color: #aaa;
+  background: #f5f5f5;
+  color: #666;
   font-size: 12px;
+  border-bottom: 1px solid #e0e0e0;
 }
 
 .ai-anki-copy-btn {
   padding: 3px 10px;
-  border: 1px solid #555;
+  border: 1px solid #ccc;
   border-radius: 4px;
   background: transparent;
-  color: #ccc;
+  color: #555;
   cursor: pointer;
   font-size: 11px;
   transition: background 0.15s, color 0.15s;
 }
 
 .ai-anki-copy-btn:hover {
-  background: #555;
-  color: #fff;
+  background: #e8e8e8;
+  color: #333;
 }
 
 .ai-anki-copy-btn.copied {
@@ -569,12 +571,13 @@
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #e0e0e0;
+  color: #333;
   white-space: pre-wrap;
   word-break: break-all;
 }
 
 /* 错误状态 */
+
 .ai-modal-error {
   text-align: center;
   padding: 32px 20px;
