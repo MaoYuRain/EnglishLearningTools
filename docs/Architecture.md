@@ -125,14 +125,16 @@ AI 提示词库，驱动 AI 英语教练行为。
 ### Target Flow (To-Be)
 ```
 阅读网页/文档
-  → 在页面直接选中文本
-  → 扩展弹出标注工具栏
-  → 选择标注类型（生词/词组/长难句）
+  → 选中文本（划词/双击）
+  → inferType 自动检测标注类型（生词/词组/长难句）
+  → 静默标注 → 高亮 + 持久化
+
+  [后续流程 — 待实现]
   → 点击"AI 分析" → 后端代理调用 DeepSeek API（复用 V9 Prompt）
   → AI 返回语块分析 + Anki 卡片数据
   → 用户确认 → 自动通过 AnkiConnect 导入 Anki
   → 在扩展的 Anki Reviewer 中复习
-  → 遇到生词 → 右键标注 → 自动分析 → 自动导入（字典黑洞 ✅ 消除）
+  → 遇到生词 → 选中标注 → 自动分析 → 自动导入（字典黑洞 ✅ 消除）
 ```
 
 ---
@@ -254,7 +256,7 @@ EnglishLearningTools/
 │   └── subtitle-cleaner.html          # Subtitle cleaner
 │
 └── docs/                              # Documentation
-    ├── ARCHITECTURE.md
+    ├── Architecture.md
     ├── COMMIT_CONVENTION.md
     ├── CONTRIBUTING.md
     └── API.md                         # (future)
