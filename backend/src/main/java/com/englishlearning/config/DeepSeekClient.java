@@ -29,6 +29,12 @@ public class DeepSeekClient {
     @Value("${deepseek.model}")
     private String model;
 
+    @Value("${deepseek.temperature}")
+    private double temperature;
+
+    @Value("${deepseek.max-tokens}")
+    private int maxTokens;
+
     public DeepSeekClient(RestTemplate restTemplate, ObjectMapper objectMapper) {
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
@@ -41,6 +47,8 @@ public class DeepSeekClient {
         // 构建请求体
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("model", model);
+        requestBody.put("temperature", temperature);
+        requestBody.put("max_tokens", maxTokens);
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));

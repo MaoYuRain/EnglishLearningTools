@@ -23,4 +23,6 @@ deepseek:
   # 默认 placeholder，会被 application-local.yml 的环境变量覆盖
   api-key: ${DEEPSEEK_API_KEY:placeholder}
   api-url: https://api.deepseek.com/v1/chat/completions
-  model: deepseek-chat
+  model: deepseek-v4-flash
+  temperature: 0.3
+  max-tokens: 8192
