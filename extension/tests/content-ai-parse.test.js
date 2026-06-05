@@ -1,10 +1,10 @@
 /**
- * content.js AI 解析 & 渲染测试
+ * content.js AI 渲染测试
  *
  * 覆盖：
- * - parseAiAnalysis 兼容 `##` / `#` 标题
- * - renderAiSections 章节分发正确
- * - renderAiAnkiSection 代码块处理
+ * - renderMarkdownToHtml 全部语法（标题、表格、代码块、粗体、行内代码、列表、引用、hr、段落）
+ * - enhanceAnkiCodeBlocks Anki 检测 + 复制按钮
+ * - 完整 AI 响应端到端渲染
  *
  * @jest-environment jsdom
  */
@@ -47,13 +47,9 @@ function loadContentJs() {
   // 导出需要测试的内部函数到 window.__ELT_TEST__
   const exportCode = `
     window.__ELT_TEST__ = {
-      parseAiAnalysis,
-      renderAiSections,
-      renderAiAnkiSection,
-      renderAiChunkSection,
-      renderAiExplanationSection,
       escapeHtml,
       renderMarkdownToHtml,
+      enhanceAnkiCodeBlocks,
     };
   `;
   eval(contentJsSrc + exportCode);
@@ -72,255 +68,251 @@ afterEach(() => {
 });
 
 // ================================================================
-// 测试辅助函数：生产 mock AI 响应
+// 测试辅助函数
 // ================================================================
 
-/** 生成一个包含 `##` 双井号标题和 Anki code block 的完整 mock AI 响应 */
-function mockAiResponseWithDoubleHash() {
-  return `## Step 1 — Chunk Extraction
-
-| 词汇 | 语块 |
-|------|------|
-| stakeholder | key stakeholder |
-| mitigate | mitigate the impact |
-
-## Step 2 — Explanation
-
-### stakeholder
-
-🇨🇳 中文：利益相关者
-🇬🇧 English Definition：A person who is involved or affected by a project
-
-💼 Work：We need to identify all key stakeholders before starting the project.
-🏠 Life：As a stakeholder in the community center, I attend monthly meetings.
-
-### mitigate
-
-🇨🇳 中文：减轻、缓解
-🇬🇧 English Definition：To make something less harmful or serious
-
-💼 Work：We implemented a backup plan to mitigate the risk of data loss.
-🏠 Life：Regular exercise helps mitigate the effects of stress.
-
-## Step 3 — Anki Generation (Batch)
-
-All eligible chunks for Anki cards:
-
-# Anki Import
-
-\`\`\`txt
-stakeholder	🇬🇧 A person who is involved or affected by a project<br>🇨🇳 利益相关者
-mitigate the impact	🇬🇧 To make something less harmful or serious<br>🇨🇳 减轻、缓解
-\`\`\``;
-}
-
-/** 生成一个随机的标注 ID 用于匹配 */
-function uid() {
-  return self.crypto.randomUUID();
+/** 去除 HTML 中的空白褶皱，方便字符串匹配 */
+function compact(str) {
+  return str.replace(/>\s+</g, '><').trim();
 }
 
 // ================================================================
-// 测试 1: parseAiAnalysis 兼容 `##` 标题
+// 测试 1: renderMarkdownToHtml
 // ================================================================
 
-describe('parseAiAnalysis — `##` 双井号标题兼容', () => {
-  test('可以识别 ## Step 1/2/3 和 # Anki Import 标题', () => {
-    const analysis = mockAiResponseWithDoubleHash();
-    const sections = window.__ELT_TEST__.parseAiAnalysis(analysis);
-
-    // 验证 section 类型和数量
-    const types = sections.map((s) => s.type);
-    expect(types).toContain('step-1');
-    expect(types).toContain('step-2');
-    expect(types).toContain('step-3');
-    expect(types).toContain('codeblock'); // Anki 代码块
-
-    // 验证 Step 1 内容包含 chunk 表格
-    const step1 = sections.find((s) => s.type === 'step-1');
-    expect(step1).toBeDefined();
-    expect(step1.content).toContain('stakeholder');
-    expect(step1.content).toContain('mitigate');
-
-    // 验证 Step 2 内容包含解释
-    const step2 = sections.find((s) => s.type === 'step-2');
-    expect(step2).toBeDefined();
-    expect(step2.content).toContain('利益相关者');
-
-    // 验证 codeblock（Anki 卡片）内容完整
-    const codeblock = sections.find((s) => s.type === 'codeblock');
-    expect(codeblock).toBeDefined();
-    expect(codeblock.content).toContain('stakeholder');
-    expect(codeblock.content).toContain('mitigate the impact');
-
-    // 验证没有 raw 类型的大段混排（改为精确检查：step-1/2/3 应该独立）
-    expect(types.filter((t) => t === 'raw').length).toBe(0);
+describe('renderMarkdownToHtml — 完整 markdown 渲染', () => {
+  test('空输入返回空字符串', () => {
+    expect(window.__ELT_TEST__.renderMarkdownToHtml('')).toBe('');
+    expect(window.__ELT_TEST__.renderMarkdownToHtml(null)).toBe('');
   });
 
-  test('兼容 # 单井号标题（原格式）', () => {
-    const analysisSingleHash = `# Step 1
-
-**hello** → greeting
-
-# Step 2
-
-Hello is a greeting.
-
-# Anki Import
-
-\`\`\`txt
-hello	🇬🇧 A greeting<br>🇨🇳 你好
-\`\`\``;
-
-    const sections = window.__ELT_TEST__.parseAiAnalysis(analysisSingleHash);
-    const types = sections.map((s) => s.type);
-
-    expect(types).toContain('step-1');
-    expect(types).toContain('step-2');
-    expect(types).toContain('codeblock');
+  test('标题 # ## ### 渲染为 h1 h2 h3', () => {
+    const input = '# Title 1\n\n## Title 2\n\n### Title 3';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<h1>Title 1</h1>');
+    expect(html).toContain('<h2>Title 2</h2>');
+    expect(html).toContain('<h3>Title 3</h3>');
   });
 
-  test('空输入返回 raw', () => {
-    const sections = window.__ELT_TEST__.parseAiAnalysis('');
-    expect(sections.length).toBe(1);
-    expect(sections[0].type).toBe('raw');
-
-    const sectionsNull = window.__ELT_TEST__.parseAiAnalysis(null);
-    expect(sectionsNull.length).toBe(1);
-    expect(sectionsNull[0].type).toBe('raw');
+  test('表格 | ... | 渲染为 table.ai-chunk-table', () => {
+    const input = '| 词汇 | 语块 |\n|---|---|\n| hello | hello world |';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<table class="ai-chunk-table">');
+    expect(html).toContain('<th>词汇</th>');
+    expect(html).toContain('<th>语块</th>');
+    expect(html).toContain('<td>hello</td>');
+    expect(html).toContain('<td>hello world</td>');
   });
 
-  test('无标题时整个作为 raw', () => {
-    const sections = window.__ELT_TEST__.parseAiAnalysis('Some plain text without headers.');
-    expect(sections.length).toBe(1);
-    expect(sections[0].type).toBe('raw');
+  test('代码块 ``` 渲染为 pre > code', () => {
+    const input = '```\nhello\nworld\n```';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<pre><code>');
+    expect(html).toContain('hello\nworld');
+  });
+
+  test('未闭合代码块仍然渲染', () => {
+    const input = '```\nunclosed content';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<pre><code>');
+    expect(html).toContain('unclosed content');
+  });
+
+  test('粗体 ** 渲染为 strong', () => {
+    const input = '这是一个 **重要** 的词汇。';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<strong>重要</strong>');
+  });
+
+  test('行内代码 ` 渲染为 code', () => {
+    const input = '使用 `console.log()` 调试。';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<code>console.log()</code>');
+  });
+
+  test('无序列表 */- 渲染为 ul > li', () => {
+    const input = '* item 1\n* item 2\n- item 3';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<ul>');
+    expect(html).toContain('<li>item 1</li>');
+    expect(html).toContain('<li>item 2</li>');
+    expect(html).toContain('<li>item 3</li>');
+  });
+
+  test('引用 > 渲染为 blockquote', () => {
+    const input = '> This is a quote';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<blockquote>This is a quote</blockquote>');
+  });
+
+  test('水平分隔线 --- 渲染为 hr', () => {
+    const input = 'before\n\n---\n\nafter';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<hr>');
+  });
+
+  test('段落自动用 <p> 包裹，换行用 <br>', () => {
+    const input = '第一行\n第二行\n\n新段落。';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<p>');
+    expect(html).toContain('<br>');
+    expect(html).toContain('新段落');
+  });
+
+  test('HTML 特殊字符被转义', () => {
+    const input = '<script>alert("xss")</script>';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  test('Step 风格标题（兼容旧格式 # 和 ##）', () => {
+    const input = '# Step 1\n\n## Step 2\n\nText here\n\n## Step 3 — Anki\n\n```\ncard\tdata\n```';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(input);
+    expect(html).toContain('<h1>Step 1</h1>');
+    expect(html).toContain('<h2>Step 2</h2>');
+    expect(html).toContain('<h2>Step 3 — Anki</h2>');
+    expect(html).toContain('<pre><code>');
+    expect(html).toContain('card\tdata');
   });
 });
 
 // ================================================================
-// 测试 2: renderAiSections 章节分发正确
+// 测试 2: enhanceAnkiCodeBlocks
 // ================================================================
 
-describe('renderAiSections — 章节分发', () => {
-  test('step-1 分发到 Chunk 渲染', () => {
-    const sections = window.__ELT_TEST__.parseAiAnalysis(mockAiResponseWithDoubleHash());
-    const html = window.__ELT_TEST__.renderAiSections(sections);
-
-    // 验证 Chunk 表格存在
-    expect(html).toContain('ai-chunk-table');
-    expect(html).toContain('词汇');
-    expect(html).toContain('语块');
-    expect(html).toContain('stakeholder');
-    expect(html).toContain('mitigate');
-
-    // 验证 Explanation 存在
-    expect(html).toContain('ai-explanation');
-    expect(html).toContain('利益相关者');
-
-    // 验证 Anki 区块存在
+describe('enhanceAnkiCodeBlocks — Anki 代码块增强', () => {
+  test('含 tab 的代码块被包裹为 ai-anki-block 并添加复制按钮', () => {
+    const input = '<pre><code>hello\tworld\nfoo\tbar</code></pre>';
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(input);
     expect(html).toContain('ai-anki-block');
-    expect(html).toContain('复制');
-    expect(html).toContain('anki.txt');
-  });
-
-  test('空 sections 返回 loading', () => {
-    const html = window.__ELT_TEST__.renderAiSections([]);
-    expect(html).toContain('ai-modal-loading');
-    expect(html).toContain('解析中');
-  });
-
-  test('null sections 返回 loading', () => {
-    const html = window.__ELT_TEST__.renderAiSections(null);
-    expect(html).toContain('ai-modal-loading');
-  });
-});
-
-// ================================================================
-// 测试 3: renderAiAnkiSection 渲染
-// ================================================================
-
-describe('renderAiAnkiSection — Anki 区块渲染', () => {
-  test('内容中的 ``` 标记被去除', () => {
-    const contentWithCodeFence = '```txt\ncard1\tfront\tback\ncard2\tfront\tback\n```';
-    const html = window.__ELT_TEST__.renderAiAnkiSection(contentWithCodeFence, 'Anki 卡片');
-
-    // HTML 中不应该出现 ```
-    expect(html).not.toContain('```');
-    // 卡片内容保留
-    expect(html).toContain('card1');
-    expect(html).toContain('card2');
-    // 有复制按钮
     expect(html).toContain('ai-anki-copy-btn');
+    expect(html).toContain('anki.txt');
     expect(html).toContain('复制');
+    // 内容保留
+    expect(html).toContain('hello\tworld');
   });
 
-  test('没有 ``` 的内容正常显示', () => {
-    const content = 'card1\tfront\tback\ncard2\tfront\tback';
-    const html = window.__ELT_TEST__.renderAiAnkiSection(content, 'Anki 卡片');
-
-    expect(html).toContain('card1');
-    expect(html).not.toContain('```');
+  test('不含 tab 的代码块保持原样', () => {
+    const input = '<pre><code>console.log("hello");</code></pre>';
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(input);
+    // 不应被包裹为 ai-anki-block
+    expect(html).not.toContain('ai-anki-block');
+    // 正常的 pre code 结构保留
+    expect(html).toContain('<pre><code>');
   });
 
-  test('空内容返回空字符串', () => {
-    const html = window.__ELT_TEST__.renderAiAnkiSection('', 'Anki 卡片');
-    expect(html).toBe('');
+  test('混合内容：仅含 tab 的代码块被增强', () => {
+    const input = '<p>some text</p><pre><code>anki\tdata</code></pre><pre><code>plain code</code></pre>';
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(input);
+    expect(html).toContain('ai-anki-block');
+    // 第二个 pre 不应受影响（是 <pre> 被移入 anki-block，所以这里看结构不同）
+    expect(html.match(/ai-anki-block/g).length).toBe(1);
+  });
 
-    const htmlNull = window.__ELT_TEST__.renderAiAnkiSection(null, 'Anki 卡片');
-    expect(htmlNull).toBe('');
+  test('空输入返回空字符串', () => {
+    expect(window.__ELT_TEST__.enhanceAnkiCodeBlocks('')).toBe('');
+    expect(window.__ELT_TEST__.enhanceAnkiCodeBlocks(null)).toBe('');
+  });
+
+  test('无代码块时返回原始 HTML', () => {
+    const input = '<p>just text</p>';
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(input);
+    expect(html).toBe(input);
   });
 });
 
 // ================================================================
-// 测试 4: 完整弹窗渲染流程
+// 测试 3: 完整 AI 响应端到端渲染
 // ================================================================
 
-describe('showAiResultModal — 弹窗渲染', () => {
-  /** 注入必要的 CSS 类名辅助 */
-  function createModal(analysis) {
-    // 直接调用 content.js 内部的 showAiResultModal
-    // 它在 window.__ELT_TEST__ 中没有暴露，这里通过重新 eval 模拟
-    const modalCode = `
-      if (typeof showAiResultModal === 'function') {
-        showAiResultModal(${JSON.stringify(analysis)}, null);
-      }
-    `;
-    eval(modalCode);
+describe('完整 AI 响应渲染', () => {
+  /** 生成完整的 mock AI 响应 */
+  function mockAiResponse() {
+    return '## Step 1 — Chunk Extraction\n'
+      + '\n'
+      + '| 词汇 | 语块 |\n'
+      + '|------|------|\n'
+      + '| stakeholder | key stakeholder |\n'
+      + '| mitigate | mitigate the impact |\n'
+      + '\n'
+      + '## Step 2 — Explanation\n'
+      + '\n'
+      + '### stakeholder\n'
+      + '\n'
+      + '🇨🇳 中文：利益相关者\n'
+      + '\n'
+      + '### mitigate\n'
+      + '\n'
+      + '🇨🇳 中文：减轻、缓解\n'
+      + '\n'
+      + '## Step 3 — Anki Generation (Batch)\n'
+      + '\n'
+      + 'All eligible chunks for Anki cards:\n'
+      + '\n'
+      + '# Anki Import\n'
+      + '\n'
+      + '```\n'
+      + 'stakeholder\t🇬🇧 A person who is involved or affected by a project\n'
+      + 'mitigate the impact\t🇬🇧 To make something less harmful or serious\n'
+      + '```';
   }
 
-  test('完整的 AI 响应弹窗包含 Chunk/Explanation/Anki 三个部分', () => {
-    const analysis = mockAiResponseWithDoubleHash();
+  test('完整流程产生标题、表格、解释和 Anki 区块', () => {
+    const analysis = mockAiResponse();
+    const markdownHtml = window.__ELT_TEST__.renderMarkdownToHtml(analysis);
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(markdownHtml);
 
-    // 手动调用 showAiResultModal（已经在 global scope 中通过 eval 加载）
-    // 直接通过全局调用
-    // 但 showAiResultModal 没有被导出到 __ELT_TEST__，所以需要在 eval 域中调用
-    // 由于 eval 的 scope 问题，我们通过另一种方式验证：parse + render
-    const sections = window.__ELT_TEST__.parseAiAnalysis(analysis);
-    const html = window.__ELT_TEST__.renderAiSections(sections);
+    // 标题
+    expect(html).toContain('<h2>Step 1 — Chunk Extraction</h2>');
+    expect(html).toContain('<h3>stakeholder</h3>');
+    expect(html).toContain('<h1>Anki Import</h1>');
 
-    // 验证三个部分都有
-    expect(html).toContain('ai-chunk-table');
-    expect(html).toContain('ai-explanation');
+    // 表格
+    expect(html).toContain('<table class="ai-chunk-table">');
+    expect(html).toContain('<th>词汇</th>');
+    expect(html).toContain('<td>stakeholder</td>');
+
+    // 解释内容
+    expect(html).toContain('利益相关者');
+
+    // Anki 区块被增强
     expect(html).toContain('ai-anki-block');
+    expect(html).toContain('anki.txt');
+    expect(html).toContain('ai-anki-copy-btn');
+    // 代码内容保留
+    expect(html).toContain('stakeholder\t');
+    expect(html).toContain('mitigate the impact');
 
-    // 验证特定内容
-    expect(html).toContain('stakeholder');   // Chunk
-    expect(html).toContain('利益相关者');     // Explanation
-    expect(html).toContain('mitigate the impact'); // Anki
+    // 确保不带原始 ``` 标记
+    expect(html).not.toContain('```');
   });
 
-  test('弹窗包含可复制 Anki 代码块', () => {
-    const analysis = mockAiResponseWithDoubleHash();
-    const sections = window.__ELT_TEST__.parseAiAnalysis(analysis);
-    const html = window.__ELT_TEST__.renderAiSections(sections);
+  test('兼容 # 单井号格式', () => {
+    const analysis = '# Step 1\n\n**hello** → greeting\n\n# Step 2\n\nHello is a greeting.\n\n# Anki Import\n\n```\nhello\tdefinition\n```';
+    const markdownHtml = window.__ELT_TEST__.renderMarkdownToHtml(analysis);
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(markdownHtml);
 
-    // 验证所有 <pre><code> 块，最后一个包含 Anki 卡片内容
-    const preBlocks = html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/g);
-    expect(preBlocks).not.toBeNull();
-    expect(preBlocks.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('<h1>Step 1</h1>');
+    expect(html).toContain('<h1>Step 2</h1>');
+    expect(html).toContain('<strong>hello</strong>');
+    expect(html).toContain('ai-anki-block');
+  });
 
-    // 最后一个 <pre><code> 包含实际的 Anki 卡片
-    const lastPre = preBlocks[preBlocks.length - 1];
-    expect(lastPre).toContain('stakeholder');
-    expect(lastPre).toContain('mitigate the impact');
+  test('无 Anki 内容时不生成 anki-block', () => {
+    const analysis = '# Only Explanation\n\nJust some text with **bold**.';
+    const markdownHtml = window.__ELT_TEST__.renderMarkdownToHtml(analysis);
+    const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(markdownHtml);
+
+    expect(html).not.toContain('ai-anki-block');
+    expect(html).toContain('<h1>Only Explanation</h1>');
+    expect(html).toContain('<strong>bold</strong>');
+  });
+
+  test('纯文本输入生成段落', () => {
+    const analysis = 'Plain text without any markdown.';
+    const html = window.__ELT_TEST__.renderMarkdownToHtml(analysis);
+    expect(html).toContain('<p>');
+    expect(html).toContain('Plain text without any markdown.');
   });
 });

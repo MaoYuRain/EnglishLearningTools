@@ -657,7 +657,9 @@ function showAiResultModal(analysis, spanEl) {
   const overlay = document.createElement('div');
   overlay.id = '__elt_ai_modal_overlay';
 
-  const sections = parseAiAnalysis(analysis);
+  // 整体 markdown 渲染 → Anki 代码块增强
+  const markdownHtml = renderMarkdownToHtml(analysis);
+  const enhancedHtml = enhanceAnkiCodeBlocks(markdownHtml);
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -666,7 +668,7 @@ function showAiResultModal(analysis, spanEl) {
         <button class="ai-modal-close-btn" id="__elt_ai_modal_close" title="关闭">✕</button>
       </div>
       <div class="ai-modal-body">
-        ${renderAiSections(sections)}
+        <div class="ai-explanation">${enhancedHtml}</div>
       </div>
       <div class="ai-modal-footer">
         <button id="__elt_ai_modal_btn_close">关闭</button>
@@ -715,257 +717,189 @@ function closeAiResultModal() {
 }
 
 /**
- * 解析 AI Markdown 输出，分割为结构化 sections
- * @param {string} analysis
- * @returns {Array<{type: string, title: string, content: string}>}
- */
-function parseAiAnalysis(analysis) {
-  if (!analysis || typeof analysis !== 'string') {
-    return [{ type: 'raw', title: '分析结果', content: analysis || '' }];
-  }
-
-  const sections = [];
-  const lines = analysis.split('\n');
-  let currentType = 'raw';
-  let currentTitle = '';
-  let currentLines = [];
-  let inCodeBlock = false;
-
-  // 尝试按 # Step / # Anki 分割
-  function flushSection() {
-    const content = currentLines.join('\n').trim();
-    if (content) {
-      sections.push({ type: currentType, title: currentTitle, content });
-    }
-  }
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-
-    // 处理代码块标记
-    if (line.trimStart().startsWith('```')) {
-      if (!inCodeBlock) {
-        // 开始代码块 → 将之前的内容 flush 为当前 section 的尾部
-        // 我们让代码块独立成为一个 section
-        flushSection();
-        currentType = 'codeblock';
-        currentTitle = '';
-        currentLines = [];
-        inCodeBlock = true;
-        continue;
-      } else {
-        // 结束代码块
-        flushSection();
-        currentType = 'raw';
-        currentTitle = '';
-        currentLines = [];
-        inCodeBlock = false;
-        continue;
-      }
-    }
-
-    // 检测新的 Step/Anki 标题行（仅在非代码块内）
-    if (!inCodeBlock) {
-      const stepMatch = line.match(/^#{1,2}\s+(Step\s+\d|Anki)/i);
-      if (stepMatch) {
-        flushSection();
-        currentType = stepMatch[1].toLowerCase().replace(/\s+/g, '-');
-        currentTitle = line.replace(/^#+\s+/, '').trim();
-        currentLines = [];
-        continue;
-      }
-    }
-
-    currentLines.push(line);
-  }
-
-  flushSection();
-
-  // 如果代码块未闭合（无结束 ```），把它作为普通文本
-  if (inCodeBlock) {
-    sections.push({ type: 'raw', title: '', content: currentLines.join('\n').trim() });
-  }
-
-  // 如果没有识别出任何结构化 section，整个作为 raw
-  if (sections.length === 0) {
-    sections.push({ type: 'raw', title: '分析结果', content: analysis });
-  }
-
-  return sections;
-}
-
-/**
- * 渲染 AI sections 为 HTML
- * @param {Array} sections
- * @returns {string}
- */
-function renderAiSections(sections) {
-  if (!sections || sections.length === 0) {
-    return '<div class="ai-modal-loading"><div class="ai-spinner"></div><div>解析中...</div></div>';
-  }
-
-  return sections.map((section) => {
-    switch (section.type) {
-      case 'step-1':
-      case 'step-1-—':
-        return renderAiChunkSection(section.content, section.title);
-      case 'step-2':
-      case 'step-2-—':
-        return renderAiExplanationSection(section.content, section.title);
-      case 'step-3':
-      case 'step-3-—':
-      case 'anki':
-      case 'anki-import':
-        return renderAiAnkiSection(section.content, section.title);
-      case 'codeblock':
-        // 代码块通常属于 Anki 部分，放在 Anki 之后展示
-        return renderAiAnkiSection(section.content, 'Anki 卡片');
-      default:
-        // 尝试智能归类
-        const lowerContent = section.content.toLowerCase();
-        if (section.content && (lowerContent.includes('chunk') || section.content.includes('━'))) {
-          return renderAiChunkSection(section.content, section.title || '词汇语块');
-        }
-        if (lowerContent.includes('anki') || section.content.includes('```')) {
-          return renderAiAnkiSection(section.content, section.title || 'Anki 卡片');
-        }
-        return renderAiExplanationSection(section.content, section.title || '详细解释');
-    }
-  }).join('');
-}
-
-/**
- * 渲染 Chunk Extraction 部分为表格
- * @param {string} content
- * @param {string} title
- * @returns {string}
- */
-function renderAiChunkSection(content, title) {
-  if (!content) return '';
-
-  // 尝试解析为表格行（如 "| word | chunk |" 或 "**word** → chunk"）
-  let tableRows = '';
-  const lines = content.split('\n').filter(l => l.trim());
-
-  // 尝试匹配 Markdown 表格
-  const tableLines = lines.filter(l => l.trimStart().startsWith('|'));
-  if (tableLines.length >= 2) {
-    // 有表格格式
-    const rows = [];
-    for (let i = 0; i < tableLines.length; i++) {
-      const cells = tableLines[i].split('|').filter(c => c.trim());
-      // 跳过分隔行（|---|---|）
-      if (cells.length > 0 && cells[0].trim().match(/^[-:]+$/)) continue;
-      if (cells.length >= 2) {
-        rows.push(`<tr><td class="ai-chunk-word">${cells[0].trim()}</td><td class="ai-chunk-phrase">${cells[1].trim()}</td></tr>`);
-      }
-    }
-    if (rows.length > 0) {
-      tableRows = `
-        <table class="ai-chunk-table">
-          <thead><tr><th>词汇</th><th>语块</th></tr></thead>
-          <tbody>${rows.join('')}</tbody>
-        </table>`;
-    }
-  } else {
-    // 尝试匹配 **word** → chunk 或 word → chunk 模式
-    for (const line of lines) {
-      const arrowMatch = line.match(/\*\*(.+?)\*\*\s*(?:→|->|—)\s*(.+)/);
-      const arrowMatch2 = line.match(/^(.+?)\s*(?:→|->|—)\s*(.+)/);
-      if (arrowMatch) {
-        tableRows += `<tr><td class="ai-chunk-word">${escapeHtml(arrowMatch[1])}</td><td class="ai-chunk-phrase">${escapeHtml(arrowMatch[2])}</td></tr>`;
-      } else if (arrowMatch2 && !line.startsWith('#')) {
-        tableRows += `<tr><td class="ai-chunk-word">${escapeHtml(arrowMatch2[1])}</td><td class="ai-chunk-phrase">${escapeHtml(arrowMatch2[2])}</td></tr>`;
-      }
-    }
-  }
-
-  const titleHtml = title ? `<h3 class="ai-modal-section-title">${escapeHtml(title)}</h3>` : '';
-  const bodyHtml = tableRows
-    ? `<table class="ai-chunk-table"><thead><tr><th>词汇</th><th>语块</th></tr></thead><tbody>${tableRows}</tbody></table>`
-    : `<div class="ai-explanation">${renderMarkdownToHtml(content)}</div>`;
-
-  return `<div class="ai-modal-section">${titleHtml}${bodyHtml}</div>`;
-}
-
-/**
- * 渲染 Explanation 部分
- * @param {string} content
- * @param {string} title
- * @returns {string}
- */
-function renderAiExplanationSection(content, title) {
-  if (!content) return '';
-  const titleHtml = title ? `<h3 class="ai-modal-section-title">${escapeHtml(title)}</h3>` : '';
-  return `<div class="ai-modal-section">${titleHtml}<div class="ai-explanation">${renderMarkdownToHtml(content)}</div></div>`;
-}
-
-/**
- * 渲染 Anki 部分
- * @param {string} content
- * @param {string} title
- * @returns {string}
- */
-function renderAiAnkiSection(content, title) {
-  if (!content) return '';
-
-  // 去掉可能包裹的 ``` 标记
-  let cleanContent = content.replace(/^```\w*\n?/gm, '').trim();
-
-  // 如果有 title 且不是 Anki Import 标题，显示
-  const titleHtml = (title && !title.toLowerCase().includes('anki'))
-    ? `<h3 class="ai-modal-section-title">${escapeHtml(title)}</h3>` : '';
-
-  return `
-    <div class="ai-modal-section">
-      ${titleHtml}
-      <h3 class="ai-modal-section-title">📦 Anki 卡片</h3>
-      <div class="ai-anki-block">
-        <div class="ai-anki-header">
-          <span>anki.txt</span>
-          <button class="ai-anki-copy-btn">复制</button>
-        </div>
-        <pre><code>${escapeHtml(cleanContent)}</code></pre>
-      </div>
-    </div>`;
-}
-
-/**
- * 基础 Markdown → HTML 渲染
- * 支持：**粗体**、行内代码、链接、列表、hr、引用
+ * 完整 Markdown → HTML 渲染（逐行状态机）
+ * 支持：h1-h3 标题、| 表格 |、``` 代码块、**粗体**、`行内代码`、
+ *       ·/- 无序列表、> 引用、--- hr、段落 <p> 自动包裹、<br> 换行
  * @param {string} text
  * @returns {string}
  */
 function renderMarkdownToHtml(text) {
   if (!text) return '';
-  let html = escapeHtml(text);
+  const lines = text.split('\n');
+  const result = [];
+  let inCodeBlock = false;
+  let codeContent = [];
+  let inParagraph = false;
+  let inTable = false;
 
-  // 代码块（已由 parseAiAnalysis 分割，但 fallback raw 可能包含）
-  html = html.replace(/```[\s\S]*?```/g, (match) => {
-    const code = match.replace(/```\w*/g, '').trim();
-    return `<pre><code>${escapeHtml(code)}</code></pre>`;
-  });
+  function closeParagraph() {
+    if (inParagraph) {
+      result.push('</p>');
+      inParagraph = false;
+    }
+  }
 
-  // 行内代码
-  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  function closeTable() {
+    if (inTable) {
+      result.push('</tbody></table>');
+      inTable = false;
+    }
+  }
 
-  // 水平分隔线
-  html = html.replace(/^---+$/gm, '<hr>');
+  /** 行内格式化（粗体、行内代码）— 调用前已 HTML 转义 */
+  function renderInline(text) {
+    if (!text) return '';
+    let html = escapeHtml(text);
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return html;
+  }
 
-  // 引用
-  html = html.replace(/^>\s+(.+)$/gm, '<blockquote>$1</blockquote>');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
 
-  // 无序列表
-  html = html.replace(/^[*-]\s+(.+)$/gm, '<li>$1</li>');
+    // === 围栏代码块 ===
+    if (trimmed.startsWith('```')) {
+      if (!inCodeBlock) {
+        closeParagraph();
+        closeTable();
+        inCodeBlock = true;
+        codeContent = [];
+        continue;
+      } else {
+        inCodeBlock = false;
+        result.push('<pre><code>' + escapeHtml(codeContent.join('\n')) + '</code></pre>');
+        continue;
+      }
+    }
+    if (inCodeBlock) {
+      codeContent.push(line);
+      continue;
+    }
+
+    // === 空行 ===
+    if (trimmed === '') {
+      closeParagraph();
+      closeTable();
+      continue;
+    }
+
+    // === 标题 # ## ### ===
+    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      closeParagraph();
+      closeTable();
+      const level = headingMatch[1].length;
+      result.push('<h' + level + '>' + renderInline(headingMatch[2].trim()) + '</h' + level + '>');
+      continue;
+    }
+
+    // === 水平分隔线 ===
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      closeParagraph();
+      closeTable();
+      result.push('<hr>');
+      continue;
+    }
+
+    // === 引用 ===
+    if (/^>\s/.test(trimmed)) {
+      closeParagraph();
+      closeTable();
+      result.push('<blockquote>' + renderInline(trimmed.slice(1).trim()) + '</blockquote>');
+      continue;
+    }
+
+    // === 表格行 ===
+    if (trimmed.startsWith('|')) {
+      const cells = trimmed.split('|').filter(function (c) { return c.trim(); });
+      // 跳过分隔行（|---|---|）
+      if (cells.length > 0 && cells[0].trim().match(/^[-:]+\s*$/)) continue;
+      if (cells.length >= 2) {
+        if (!inTable) {
+          closeParagraph();
+          inTable = true;
+          result.push('<table class="ai-chunk-table"><thead><tr>');
+          for (let ci = 0; ci < cells.length; ci++) {
+            result.push('<th>' + renderInline(cells[ci].trim()) + '</th>');
+          }
+          result.push('</tr></thead><tbody>');
+        } else {
+          result.push('<tr>');
+          for (let ci = 0; ci < cells.length; ci++) {
+            result.push('<td>' + renderInline(cells[ci].trim()) + '</td>');
+          }
+          result.push('</tr>');
+        }
+      }
+      continue;
+    }
+    // 非表格行 → 关闭表格（如果有）
+    if (inTable) closeTable();
+
+    // === 无序列表项 ===
+    const listMatch = line.match(/^[*-]\s+(.+)$/);
+    if (listMatch) {
+      closeParagraph();
+      result.push('<li>' + renderInline(listMatch[1]) + '</li>');
+      continue;
+    }
+
+    // === 普通段落文本 ===
+    if (!inParagraph) {
+      result.push('<p>');
+      inParagraph = true;
+    } else {
+      result.push('<br>');
+    }
+    result.push(renderInline(line));
+  }
+
+  closeParagraph();
+  closeTable();
+  if (inCodeBlock) {
+    result.push('<pre><code>' + escapeHtml(codeContent.join('\n')) + '</code></pre>');
+  }
+
+  // 后处理：将连续的 <li> 包裹在 <ul> 中
+  var html = result.join('\n');
   html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
-
-  // 粗体
-  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-
-  // 换行
-  html = html.replace(/\n/g, '<br>');
-
   return html;
+}
+
+/**
+ * 增强渲染后 HTML：为 Anki 代码块添加复制按钮
+ * @param {string} html — renderMarkdownToHtml 产出的 HTML
+ * @returns {string}
+ */
+function enhanceAnkiCodeBlocks(html) {
+  if (!html) return '';
+  var container = document.createElement('div');
+  container.innerHTML = html;
+
+  var codeBlocks = container.querySelectorAll('pre > code');
+  for (var ci = 0; ci < codeBlocks.length; ci++) {
+    var codeEl = codeBlocks[ci];
+    var text = codeEl.textContent || '';
+    // 启发式：含 tab 字符的内容视为 Anki 卡片
+    if (text.indexOf('\t') !== -1) {
+      var pre = codeEl.parentElement;
+      var ankiBlock = document.createElement('div');
+      ankiBlock.className = 'ai-anki-block';
+
+      var header = document.createElement('div');
+      header.className = 'ai-anki-header';
+      header.innerHTML = '<span>anki.txt</span><button class="ai-anki-copy-btn">复制</button>';
+
+      ankiBlock.appendChild(header);
+      // 将 <pre> 移入 anki-block
+      pre.parentNode.replaceChild(ankiBlock, pre);
+      ankiBlock.appendChild(pre);
+    }
+  }
+
+  return container.innerHTML;
 }
 
 /**

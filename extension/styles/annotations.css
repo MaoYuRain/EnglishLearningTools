@@ -306,7 +306,9 @@
   margin-bottom: 0;
 }
 
-.ai-modal-section-title {
+.ai-modal-section-title,
+.ai-explanation h2,
+.ai-explanation h3 {
   font-size: 15px;
   font-weight: 600;
   color: #5b6abf;
@@ -390,6 +392,23 @@
 
 .ai-explanation li {
   margin: 3px 0;
+}
+
+/* 通用代码块（非 Anki） */
+.ai-explanation pre {
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 10px 14px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ai-explanation pre code {
+  background: none;
+  padding: 0;
+  font-size: 13px;
 }
 
 /* Anki code block */
