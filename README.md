@@ -12,17 +12,16 @@
 - **Anki 自动导入** —— 通过 AnkiConnect 将卡片自动导入到指定牌组
 - **网页端 Anki 复习** —— 在浏览器中直接背诵和复习 Anki 卡片
 
-### 🤖 AI Prompt 库
-- `anki_prompt_V9.txt` — 基于语块的 Anki 卡片生成系统（最成熟的版本）
-- `dictionary_promt.txt` — 多目标单词/词组解析
-- `prompt.md` — 两阶段英语教练（内容解析 + 批改补丁）
-- `prompt_srt_format.txt` — YouTube 字幕清洗
-- `listen_speak_prompt.txt` — 听力口语逐句分析
+### 🤖 AI Prompt 库 (`prompts/`)
+- `anki-v9.txt` — 基于语块的 Anki 卡片生成系统（V9，最成熟的版本）
+- `dictionary-v4.txt` — 多目标单词/词组解析（V4）
+- `coach-prompt.md` — 两阶段英语教练（内容解析 + 批改补丁）
+- `subtitle-prompt.txt` — YouTube 字幕清洗
 
-### ⚙️ 现有 HTML 工具
-- `text_annotation_tool_v15.html` — 桌面端文本标注工具（v15，功能完善）
-- `text-annotation_tool_mobile_CET4.html` — 移动端 CET-4 适配版
-- `subtitle_cleaner.html` — 字幕清洗格式化工具
+### ⚙️ 现有 HTML 工具 (`tools/`)
+- `text-annotator-v15.html` — 桌面端文本标注工具（v15，功能完善）
+- `text-annotator-mobile.html` — 移动端 CET-4 适配版
+- `subtitle-cleaner.html` — 字幕清洗格式化工具
 
 ---
 
@@ -69,12 +68,25 @@ mvn spring-boot:run
 
 ```
 EnglishLearningTools/
-├── extension/          # Chrome 扩展 (Manifest V3)
-├── backend/            # Spring Boot 后端服务
+├── README.md           # 项目介绍
+├── CLAUDE.md           # Claude Code 项目配置
+├── .gitignore
+├── 英语学习流程.md       # 项目背景需求
+│
 ├── prompts/            # AI 提示词库
-├── docs/               # 项目文档
-├── *.html              # 遗留的 HTML 工具
-└── CLAUDE.md           # Claude Code 项目配置
+│   ├── anki-v9.txt
+│   ├── dictionary-v4.txt
+│   ├── coach-prompt.md
+│   └── subtitle-prompt.txt
+│
+├── tools/              # HTML 工具
+│   ├── text-annotator-v15.html
+│   ├── text-annotator-mobile.html
+│   └── subtitle-cleaner.html
+│
+├── extension/          # 🚧 Chrome 扩展
+├── backend/            # 🚧 Spring Boot 后端
+└── docs/               # 项目文档
 ```
 
 ---

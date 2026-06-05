@@ -100,11 +100,10 @@ AI 提示词库，驱动 AI 英语教练行为。
 
 | File | Version | Purpose |
 |------|---------|---------|
-| `anki_prompt_V9.txt` | V9 | Anki 卡片生成（核心，最成熟） |
-| `dictionary_promt.txt` | V4 | 多目标单词/词组解析 |
-| `prompt.md` | - | 两阶段英语教练（解析 + 批改） |
-| `prompt_srt_format.txt` | - | YouTube 字幕清洗 |
-| `listen_speak_prompt.txt` | - | 听力口语逐句分析 |
+| `anki-v9.txt` | V9 | Anki 卡片生成（核心，最成熟） |
+| `dictionary-v4.txt` | V4 | 多目标单词/词组解析 |
+| `coach-prompt.md` | - | 两阶段英语教练（解析 + 批改） |
+| `subtitle-prompt.txt` | - | YouTube 字幕清洗 |
 
 ---
 
@@ -113,7 +112,7 @@ AI 提示词库，驱动 AI 英语教练行为。
 ### Current Flow (As-Is)
 ```
 阅读网页/文档
-  → 手动复制文本到 text_annotation_tool_v15.html
+  → 手动复制文本到 text-annotator-v15.html
   → 手动标注
   → 复制标注内容 + Prompt 发给 AI
   → AI 生成 Anki 卡片
@@ -244,15 +243,15 @@ EnglishLearningTools/
 │   └── data/                          # H2 database files (gitignored)
 │
 ├── prompts/                           # AI Prompt library
-│   ├── anki_prompt_V9.txt             # Core: Anki card generation
-│   ├── dictionary_promt.txt           # Word/phrase analysis
-│   ├── prompt.md                      # Two-stage coach
-│   ├── prompt_srt_format.txt          # Subtitle cleaning
-│   └── listen_speak_prompt.txt        # Listening/speaking analysis
+│   ├── anki-v9.txt                    # Core: Anki card generation (V9)
+│   ├── dictionary-v4.txt              # Word/phrase analysis (V4)
+│   ├── coach-prompt.md                # Two-stage coach
+│   └── subtitle-prompt.txt            # Subtitle cleaning
 │
-├── text_annotation_tool_v15.html      # Legacy: desktop annotation tool
-├── text-annotation_tool_mobile_CET4.html  # Legacy: mobile CET-4 tool
-├── subtitle_cleaner.html              # Legacy: subtitle cleaner
+├── tools/                             # HTML tools
+│   ├── text-annotator-v15.html        # Desktop annotation tool (v15)
+│   ├── text-annotator-mobile.html     # Mobile CET-4 tool
+│   └── subtitle-cleaner.html          # Subtitle cleaner
 │
 └── docs/                              # Documentation
     ├── ARCHITECTURE.md
