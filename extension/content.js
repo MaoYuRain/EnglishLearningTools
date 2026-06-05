@@ -687,18 +687,18 @@ function showAiResultModal(analysis, spanEl) {
   };
   document.addEventListener('keydown', onKeyDown);
 
-  // Anki 复制按钮
-  const ankiCopyBtn = overlay.querySelector('.ai-anki-copy-btn');
-  if (ankiCopyBtn) {
-    ankiCopyBtn.addEventListener('click', () => {
-      const pre = ankiCopyBtn.closest('.ai-anki-block').querySelector('pre');
+  // Anki 复制按钮（支持多个 Anki 区块）
+  const ankiCopyBtns = overlay.querySelectorAll('.ai-anki-copy-btn');
+  ankiCopyBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pre = btn.closest('.ai-anki-block').querySelector('pre');
       const text = pre ? pre.textContent : '';
       copyToClipboard(text)
-        .then(() => { ankiCopyBtn.textContent = '✓ 已复制'; ankiCopyBtn.className = 'ai-anki-copy-btn copied'; })
-        .catch(() => { ankiCopyBtn.textContent = '✗ 复制失败'; ankiCopyBtn.className = 'ai-anki-copy-btn failed'; });
-      setTimeout(() => { ankiCopyBtn.textContent = '复制'; ankiCopyBtn.className = 'ai-anki-copy-btn'; }, 2000);
+        .then(() => { btn.textContent = '✓ 已复制'; btn.className = 'ai-anki-copy-btn copied'; })
+        .catch(() => { btn.textContent = '✗ 复制失败'; btn.className = 'ai-anki-copy-btn failed'; });
+      setTimeout(() => { btn.textContent = '复制'; btn.className = 'ai-anki-copy-btn'; }, 2000);
     });
-  }
+  });
 
   document.documentElement.appendChild(overlay);
   _aiModalOverlay = overlay;
@@ -766,11 +766,11 @@ function parseAiAnalysis(analysis) {
 
     // 检测新的 Step/Anki 标题行（仅在非代码块内）
     if (!inCodeBlock) {
-      const stepMatch = line.match(/^#\s+(Step\s+\d|Anki)/i);
+      const stepMatch = line.match(/^#{1,2}\s+(Step\s+\d|Anki)/i);
       if (stepMatch) {
         flushSection();
         currentType = stepMatch[1].toLowerCase().replace(/\s+/g, '-');
-        currentTitle = line.replace(/^#\s+/, '').trim();
+        currentTitle = line.replace(/^#+\s+/, '').trim();
         currentLines = [];
         continue;
       }
