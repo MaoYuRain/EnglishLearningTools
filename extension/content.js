@@ -1,15 +1,14 @@
 /**
- * Content Script — 注入标注 UI，处理文本选择交互
+ * Content Script — 文本选择自动标注
  *
  * 工作流程:
- *   选中文本 → 词边界扩展 → 浮动工具栏出现 → 点击标注类型 → 类型感知裁剪/扩展 → 高亮 + 持久化
+ *   划词/双击 → 词边界扩展 → inferType 自动检测类型 → 静默标注（高亮 + 持久化）
+ *   双击已有标注 → 类型选择气泡（可切换类型 / 删除）
  */
 
 // ===== 状态 =====
-let toolbar = null;
-let lastRange = null;
-let lastText = '';
 let enabled = true;
+let _dblClickFlag = false; // 双击标记，防止 mouseup 重复标注
 
 // ===== 字符分类工具（与 annotator.js 保持一致，供 DOM 操作使用）=====
 
@@ -56,25 +55,22 @@ function clipToNWords(text, n) {
   return trimmed.slice(0, endIndex);
 }
 
-function findSentenceOffsets(fullText, start, end) {
-  const len = fullText.length;
-  start = Math.max(0, start);
-  end = Math.min(len, end);
-  if (start >= end) return { start, end };
-
-  const sentenceEndChars = /[.!?]/;
-
-  let s = start;
-  while (s > 0 && !sentenceEndChars.test(fullText[s - 1])) s--;
-  while (s < len && /\s/.test(fullText[s])) s++;
-
-  let e = end;
-  while (e < len && !sentenceEndChars.test(fullText[e])) e++;
-  if (e < len) e++;
-
-  while (e > s && /\s/.test(fullText[e - 1])) e--;
-
-  return { start: s, end: e };
+/**
+ * 根据选中文本推断标注类型
+ * 规则：1词→生词，6+词→长难句，3-5词+句末标点→长难句，其余→词组
+ * @param {string} text
+ * @returns {'word'|'phrase'|'sentence'}
+ */
+function inferType(text) {
+  const trimmed = text.trim();
+  const wordPattern = /[A-Za-z]+(?:[''-][A-Za-z]+)*/g;
+  const words = trimmed.match(wordPattern);
+  if (!words || words.length <= 1) return 'word';
+  // 6+ 词 → 长难句（足够长，大概率是句子）
+  if (words.length >= 6) return 'sentence';
+  // 3-5 词且以句末标点结尾 → 短句（如 "I love you."）
+  if (words.length >= 3 && /[.?!;:。！？；）」』】》"'）]$/.test(trimmed)) return 'sentence';
+  return 'phrase';
 }
 
 // ===== DOM Range 工具 =====
@@ -121,6 +117,56 @@ function expandRangeToWords(range) {
   } catch (e) {
     console.warn('[ELT] expandRangeToWords error:', e.message);
     return range.cloneRange();
+  }
+
+  return expanded;
+}
+
+/**
+ * 将 DOM Range 扩展到完整句子边界
+ *
+ * 策略：以选区所在 TextNode 为范围，向前找第一个 `.!?`（或到文本开头），
+ * 向后找第一个 `.!?`（或到文本末尾），然后直接 setStart/setEnd。
+ * 不依赖 TreeWalker 跨节点行走，只操作同一个 TextNode。
+ * @param {Range} range
+ * @returns {Range}
+ */
+function expandRangeToSentence(range) {
+  const expanded = range.cloneRange();
+  const sEnd = /[.!?]/;
+
+  // start/end 必须在同一个 TextNode 内才能扩展
+  if (expanded.startContainer !== expanded.endContainer ||
+      expanded.startContainer.nodeType !== Node.TEXT_NODE) {
+    return expanded;
+  }
+
+  const text = expanded.startContainer.textContent;
+
+  // —— 向前扩展 start 到上一个句首标点之后（或文本开头）——
+  let s = expanded.startOffset;
+  while (s > 0 && !sEnd.test(text[s - 1])) s--;
+  if (s > 0) {
+    // 停在标点上，跳过标点和后面的空白
+    let after = s; // s 指向标点位置
+    while (after < text.length && /\s/.test(text[after])) after++;
+    s = after;
+  }
+  expanded.setStart(expanded.startContainer, s);
+
+  // —— 向后扩展 end 到下一个句尾标点之后（或文本末尾）——
+  let e = expanded.endOffset;
+  while (e < text.length && !sEnd.test(text[e])) e++;
+  if (e < text.length) {
+    e++; // 包含标点
+  }
+  expanded.setEnd(expanded.endContainer, e);
+
+  // 去掉末尾空白
+  const trimmedText = expanded.toString();
+  const trimmed = trimmedText.trimEnd();
+  if (trimmed.length < trimmedText.length) {
+    expanded.setEnd(expanded.endContainer, expanded.startOffset + trimmed.length);
   }
 
   return expanded;
@@ -201,112 +247,46 @@ function clipRangeToPrefix(range, prefix) {
 
 // ===== 初始化 =====
 function init() {
-  injectToolbar();
   document.addEventListener('mouseup', onMouseUp);
-  document.addEventListener('mousedown', onMouseDown);
 }
 
-// ===== 注入浮动工具栏 =====
-function injectToolbar() {
-  toolbar = document.createElement('div');
-  toolbar.id = '__elt_toolbar';
-  toolbar.innerHTML = `
-    <button class="btn btn-word" data-type="word">生词</button>
-    <button class="btn btn-phrase" data-type="phrase">词组</button>
-    <button class="btn btn-sentence" data-type="sentence">长难句</button>
-    <div class="toolbar-divider"></div>
-    <button class="btn-close" data-action="close">✕</button>
-  `;
-
-  toolbar.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-type]');
-    if (btn) {
-      e.stopPropagation();
-      annotateSelection(btn.dataset.type);
-      hideToolbar();
-      return;
-    }
-    if (e.target.closest('[data-action="close"]')) {
-      hideToolbar();
-    }
-  });
-
-  document.documentElement.appendChild(toolbar);
-}
-
-// ===== 显示/隐藏工具栏 =====
-function showToolbar(x, y) {
-  if (!enabled) return;
-  toolbar.style.left = `${x}px`;
-  toolbar.style.top = `${y}px`;
-  toolbar.classList.add('show');
-}
-
-function hideToolbar() {
-  toolbar.classList.remove('show');
-  lastRange = null;
-  lastText = '';
-}
-
-// ===== 鼠标事件 =====
+// ===== 鼠标事件 — 划词自动静默标注 =====
 function onMouseUp(e) {
-  if (toolbar.contains(e.target)) return;
+  if (!enabled) return;
+  // 双击触发的 mouseup 不重复标注
+  if (_dblClickFlag) return;
 
   setTimeout(() => {
     const selection = window.getSelection();
     const text = selection.toString().trim();
+    if (!text) return;
 
-    if (!text || text.length === 0) {
-      hideToolbar();
-      return;
-    }
+    try {
+      const range = selection.getRangeAt(0);
+      if (!range) return;
 
-    const range = selection.getRangeAt(0);
-    if (!range) {
-      hideToolbar();
-      return;
-    }
+      // 选区已包含现有标注 → 跳过（防重复）
+      if (isInsideAnnotation(range)) return;
 
-    // 扩展到词边界
-    const expandedRange = expandRangeToWords(range);
-    const expandedText = expandedRange.toString().trim();
+      const expandedRange = expandRangeToWords(range);
+      const expandedText = expandedRange.toString().trim();
+      if (!expandedText) return;
 
-    if (!expandedText) {
-      hideToolbar();
-      return;
-    }
-
-    lastRange = expandedRange;
-    lastText = expandedText;
-
-    // 计算工具栏位置
-    const rect = expandedRange.getBoundingClientRect();
-    const toolbarX = rect.left + rect.width / 2 - 80;
-    const toolbarY = rect.top - 44;
-
-    showToolbar(
-      Math.max(4, toolbarX),
-      Math.max(4, toolbarY)
-    );
-  }, 10);
-}
-
-function onMouseDown(e) {
-  if (toolbar && toolbar.contains(e.target)) return;
-  setTimeout(() => {
-    const sel = window.getSelection();
-    if (!sel.toString().trim()) {
-      hideToolbar();
+      const type = inferType(expandedText);
+      doAnnotation(type, expandedRange, expandedText);
+    } catch (err) {
+      console.warn('[ELT] mouseup annotate error:', err.message);
     }
   }, 10);
 }
 
-// ===== 创建标注 =====
-function annotateSelection(type) {
-  if (!lastRange || !lastText) return;
+// ===== 创建标注（核心逻辑，供工具栏和双击共用）=====
+function doAnnotation(type, range, text) {
+  if (!range || !text) return null;
 
-  let finalRange = lastRange.cloneRange();
-  let finalText = lastText;
+  let finalRange = range.cloneRange();
+  let finalText = text;
+  let sentenceBackup = null; // 句子回退用
 
   // 按类型进行裁剪/扩展
   switch (type) {
@@ -335,15 +315,16 @@ function annotateSelection(type) {
       break;
     }
     case 'sentence': {
-      // 扩展到句子边界
-      const fullText = document.body.innerText;
-      // 计算 finalRange 对应的全文偏移
-      const rawText = document.body.innerText;
-      const idx = rawText.indexOf(finalText);
-      if (idx >= 0) {
-        const offsets = findSentenceOffsets(rawText, idx, idx + finalText.length);
-        finalText = rawText.slice(offsets.start, offsets.end);
-        // 句子文本可能跨多个元素，surroundContents 可能失败（让异常捕获处理）
+      // 备份原始选中范围，句子扩展高亮失败时回退
+      sentenceBackup = finalRange.cloneRange();
+      // 扩展到句子边界（DOM 级别 TreeWalker）
+      finalRange = expandRangeToSentence(finalRange);
+      finalText = finalRange.toString().trim();
+      // 如果扩展后为空或和原文本一样，说明没找到句子边界，回退
+      if (!finalText || finalText === text.trim()) {
+        finalRange = sentenceBackup;
+        finalText = text.trim();
+        sentenceBackup = null;
       }
       break;
     }
@@ -369,8 +350,11 @@ function annotateSelection(type) {
     updatedAt: new Date().toISOString(),
   };
 
-  // 高亮选区
-  highlightRange(finalRange, annotation.id, type);
+  // 高亮选区（句子扩展高亮失败时回退到原始选区）
+  const highlightOk = highlightRange(finalRange, annotation.id, type);
+  if (!highlightOk && type === 'sentence' && sentenceBackup) {
+    highlightRange(sentenceBackup, annotation.id, type);
+  }
 
   // 发送到 background 持久化
   chrome.runtime.sendMessage(
@@ -381,9 +365,11 @@ function annotateSelection(type) {
       }
     }
   );
+
+  return annotation;
 }
 
-// ===== 高亮渲染 =====
+// ===== 高亮渲染（成功返回 true，失败返回 false）=====
 function highlightRange(range, id, type) {
   try {
     const span = document.createElement('span');
@@ -392,8 +378,10 @@ function highlightRange(range, id, type) {
     span.title = `[${type}] ${range.toString().trim()}`;
 
     range.surroundContents(span);
+    return true;
   } catch (e) {
     console.warn('[ELT] highlight error:', e.message);
+    return false;
   }
 }
 
@@ -532,11 +520,52 @@ function deleteAnnotation(annId, spanEl) {
   });
 }
 
-// ===== 注册双击事件（委托监听）=====
+// ===== 检测选区是否落入已有标注范围 =====
+function isInsideAnnotation(range) {
+  const check = (node) => {
+    while (node && node !== document.body) {
+      if (node.nodeType === 1 && node.hasAttribute('data-ann-id')) return true;
+      node = node.parentNode;
+    }
+    return false;
+  };
+  return check(range.startContainer) || check(range.endContainer);
+}
+
+// ===== 双击自动标注（已有标注→编辑气泡，非标注→静默标注）=====
 document.addEventListener('dblclick', (e) => {
+  _dblClickFlag = true;
+  setTimeout(() => { _dblClickFlag = false; }, 300);
+
+  if (!enabled) return;
+
+  // 双击已有标注 → 类型选择气泡
   const spanEl = e.target.closest('[data-ann-id]');
-  if (spanEl && enabled) {
+  if (spanEl) {
     showTypeChanger(spanEl);
+    return;
+  }
+
+  // 双击非标注文本 → 自动标注
+  const selection = window.getSelection();
+  const text = selection.toString().trim();
+  if (!text) return;
+
+  try {
+    const range = selection.getRangeAt(0);
+    if (!range) return;
+
+    // 选区与现有标注重叠 → 跳过
+    if (isInsideAnnotation(range)) return;
+
+    const expandedRange = expandRangeToWords(range);
+    const expandedText = expandedRange.toString().trim();
+    if (!expandedText) return;
+
+    const type = inferType(expandedText);
+    doAnnotation(type, expandedRange, expandedText);
+  } catch (err) {
+    console.warn('[ELT] dblclick annotate error:', err.message);
   }
 });
 
@@ -548,7 +577,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
     case 'toggleEnabled':
       enabled = msg.value;
-      if (!enabled) hideToolbar();
       sendResponse({ enabled });
       break;
     case 'getAnnotations':
