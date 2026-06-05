@@ -67,7 +67,7 @@ public class AiLoggingAspect {
         // ── Node 2: 组装给 AI 的请求 ──
         String sp = systemPrompt != null ? systemPrompt : "";
         String um = userMessage != null ? userMessage : "";
-        log.info("[2/4 AI 请求] systemPrompt ({} chars):\n{}", sp.length(), truncate(sp));
+        log.info("[2/4 AI 请求] systemPrompt loaded ({} chars)", sp.length());
         log.info("[2/4 AI 请求] userMessage ({} chars):\n{}", um.length(), truncate(um));
 
         long start = System.currentTimeMillis();
