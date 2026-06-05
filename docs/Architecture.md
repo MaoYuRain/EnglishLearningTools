@@ -1,0 +1,281 @@
+# Architecture
+
+## Project Overview
+
+EnglishLearningTools 是一套个人英语学习辅助工具，核心目标是通过 **AI + Anki + 文本标注** 构建高效的英语阅读输入 → 标注分析 → Anki 卡片复习闭环。
+
+当前阶段专注 **Chrome Extension 开发**，配合 Spring Boot 后端服务，实现"在浏览器中阅读 → 标注 → AI 分析 → 自动导入 Anki"的全流程自动化。
+
+---
+
+## System Architecture
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                        Browser                               │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │              Chrome Extension                        │    │
+│  │                                                      │    │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │    │
+│  │  │ Selection│  │Annotation│  │ Anki Reviewer    │   │    │
+│  │  │ & Markup │  │  Manager │  │ (Web Anki View)  │   │    │
+│  │  └────┬─────┘  └────┬─────┘  └──────────────────┘   │    │
+│  │       │              │                               │    │
+│  │  ┌────▼──────────────▼─────┐                         │    │
+│  │  │    Storage & State      │                         │    │
+│  │  │  (chrome.storage.local  │                         │    │
+│  │  │   / IndexedDB)         │                         │    │
+│  │  └────────────────────────┘                         │    │
+│  └──────────────────┬───────────────────────────────────┘    │
+│                     │ REST API (JSON)                        │
+│                     ▼                                        │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │           Spring Boot Backend (localhost)            │    │
+│  │                                                      │    │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │    │
+│  │  │ AI Proxy │  │   Anki   │  │ Vocabulary       │   │    │
+│  │  │ Controller│  │  Service │  │ Manager          │   │    │
+│  │  └────┬─────┘  └────┬─────┘  └────────┬─────────┘   │    │
+│  │       │              │                 │             │    │
+│  │  ┌────▼─────┐  ┌────▼─────┐  ┌────────▼─────────┐   │    │
+│  │  │ DeepSeek │  │AnkiConnect│  │  H2 Database     │   │    │
+│  │  │ API      │  │ Plugin    │  │  (词汇库/卡片记录) │   │    │
+│  │  └──────────┘  └────┬─────┘  └──────────────────┘   │    │
+│  └──────────────────────┼──────────────────────────────┘    │
+│                         │                                    │
+└─────────────────────────┼────────────────────────────────────┘
+                          │
+              ┌───────────▼───────────┐
+              │    Anki Desktop       │
+              │   (AnkiConnect)       │
+              └───────────────────────┘
+```
+
+---
+
+## Module Breakdown
+
+### 1. Chrome Extension (`extension/`)
+
+The front-facing tool that lives in the browser.
+
+| Component | Responsibility | Technology |
+|-----------|---------------|------------|
+| Content Script | 注入页面，处理文本选择、标注交互 | Vanilla JS, DOM API |
+| Popup UI | 扩展图标弹出面板（快速操作入口） | HTML5, CSS3 |
+| Annotation Manager | 管理标注的增删改查，自动同步 | IndexedDB, chrome.storage |
+| AI Query | 选中文本 → 发送后端 → 展示结果 | Fetch API, REST |
+| Anki Reviewer | 网页端浏览/背诵 Anki 卡片 | Vanilla JS |
+
+**Key Files:**
+- `extension/manifest.json` — Manifest V3 配置文件
+- `extension/content.js` — 页面注入主脚本
+- `extension/popup.html/css/js` — 弹出面板
+- `extension/options.html/css/js` — 设置页面
+
+### 2. Spring Boot Backend (`backend/`)
+
+Local service layer that proxies AI requests and manages Anki & data.
+
+| Layer | Responsibility |
+|-------|---------------|
+| Controller | REST API 端点暴露 |
+| Service | 业务逻辑：AI 调用、Anki 同步、词汇管理 |
+| Repository | H2 数据库持久化（Spring Data JPA） |
+| DTO | API 请求/响应模型 |
+
+**Key APIs:**
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/ai/analyze` | POST | 发送文本 + Prompt 到 DeepSeek AI，返回分析结果 |
+| `/api/anki/import` | POST | 通过 AnkiConnect 导入卡片到指定牌组 |
+| `/api/anki/decks` | GET | 获取用户 Anki 牌组列表 |
+| `/api/vocabulary` | GET/POST | 词汇库查询/新增 |
+| `/api/prompts` | GET | Prompt 版本列表/内容 |
+
+### 3. Prompts (`prompts/`)
+
+AI 提示词库，驱动 AI 英语教练行为。
+
+| File | Version | Purpose |
+|------|---------|---------|
+| `anki_prompt_V9.txt` | V9 | Anki 卡片生成（核心，最成熟） |
+| `dictionary_promt.txt` | V4 | 多目标单词/词组解析 |
+| `prompt.md` | - | 两阶段英语教练（解析 + 批改） |
+| `prompt_srt_format.txt` | - | YouTube 字幕清洗 |
+| `listen_speak_prompt.txt` | - | 听力口语逐句分析 |
+
+---
+
+## Data Flow
+
+### Current Flow (As-Is)
+```
+阅读网页/文档
+  → 手动复制文本到 text_annotation_tool_v15.html
+  → 手动标注
+  → 复制标注内容 + Prompt 发给 AI
+  → AI 生成 Anki 卡片
+  → 手动保存为 TXT
+  → 手动导入 Anki Desktop
+  → 在 Anki Desktop 中复习
+  → 遇到生词 → 重复以上流程（字典黑洞 ❌）
+```
+
+### Target Flow (To-Be)
+```
+阅读网页/文档
+  → 在页面直接选中文本
+  → 扩展弹出标注工具栏
+  → 选择标注类型（生词/词组/长难句）
+  → 点击"AI 分析" → 后端代理调用 DeepSeek API（复用 V9 Prompt）
+  → AI 返回语块分析 + Anki 卡片数据
+  → 用户确认 → 自动通过 AnkiConnect 导入 Anki
+  → 在扩展的 Anki Reviewer 中复习
+  → 遇到生词 → 右键标注 → 自动分析 → 自动导入（字典黑洞 ✅ 消除）
+```
+
+---
+
+## Technology Decisions
+
+### Why Vanilla JS (not React/Vue)
+| Factor | Decision |
+|--------|----------|
+| 复杂度 | 个人小工具，SPA 框架过度设计 |
+| 体积 | 无依赖 → 扩展更小、更快 |
+| 维护 | 不需要构建工具链 |
+| 兼容 | 可以直接复用 v15 标注工具的代码经验 |
+| Manifest V3 | 原生支持 ES Modules，现代 API 足够用 |
+
+### Why Spring Boot (not Node.js/Python)
+| Factor | Decision |
+|--------|----------|
+| 熟悉度 | 用户专精 Java/Spring，开发效率最高 |
+| AI API 代理 | 保护 DeepSeek API Key 不暴露在浏览器扩展中 |
+| AnkiConnect | 本地 REST 调用，Spring 的 RestTemplate/WebClient 便捷 |
+| 数据持久化 | JPA + H2 零配置，适合个人工具 |
+| 可扩展性 | 后期可无缝升级到 MySQL/PostgreSQL |
+
+### Why H2 (not MySQL/PostgreSQL)
+| Factor | Decision |
+|--------|----------|
+| 零安装 | 嵌入式数据库，个人工具不用管理数据库服务 |
+| 文件存储 | 单文件 `data.mv.db`，备份迁移方便 |
+| JPA 兼容 | 标准的 SQL 语法，后期可切换到其他数据库 |
+| 场景匹配 | 个人单用户使用，不需要并发连接池 |
+
+### Why AnkiConnect (not other methods)
+| Factor | Decision |
+|--------|----------|
+| 功能完整 | 支持导入/查询/牌组管理/笔记类型管理 |
+| 本地通信 | HTTP 本地接口，延迟低 |
+| 官方插件 | 成熟稳定，社区维护 |
+| 局限 | 需要 Anki Desktop 运行，但个人使用场景 OK |
+
+---
+
+## Directory Structure (Planned)
+
+```
+EnglishLearningTools/
+├── .gitignore
+├── CLAUDE.md                          # Project instructions for Claude Code
+├── README.md
+├── 英语学习流程.md                     # Project background (Chinese)
+│
+├── extension/                         # Chrome Extension (Manifest V3)
+│   ├── manifest.json
+│   ├── content.js                     # Content script
+│   ├── background.js                  # Service worker
+│   ├── popup/                         # Popup UI
+│   │   ├── popup.html
+│   │   ├── popup.css
+│   │   └── popup.js
+│   ├── options/                       # Settings page
+│   │   ├── options.html
+│   │   ├── options.css
+│   │   └── options.js
+│   ├── lib/                           # Shared utilities
+│   │   ├── annotator.js               # Annotation logic
+│   │   ├── storage.js                 # IndexedDB wrapper
+│   │   ├── api.js                     # Backend API client
+│   │   └── anki-reviewer.js           # Anki card reviewer
+│   ├── icons/                         # Extension icons
+│   └── styles/                        # Shared styles
+│
+├── backend/                           # Spring Boot Backend
+│   ├── pom.xml
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/com/englishlearning/
+│   │   │   │   ├── EnglishLearningApplication.java
+│   │   │   │   ├── controller/
+│   │   │   │   │   ├── AiController.java
+│   │   │   │   │   ├── AnkiController.java
+│   │   │   │   │   └── VocabularyController.java
+│   │   │   │   ├── service/
+│   │   │   │   │   ├── AiService.java
+│   │   │   │   │   ├── AnkiService.java
+│   │   │   │   │   └── VocabularyService.java
+│   │   │   │   ├── model/
+│   │   │   │   │   ├── Vocabulary.java
+│   │   │   │   │   └── Annotation.java
+│   │   │   │   ├── repository/
+│   │   │   │   │   ├── VocabularyRepository.java
+│   │   │   │   │   └── AnnotationRepository.java
+│   │   │   │   ├── dto/
+│   │   │   │   │   ├── AiRequest.java
+│   │   │   │   │   ├── AiResponse.java
+│   │   │   │   │   ├── AnkiImportRequest.java
+│   │   │   │   │   └── ApiResponse.java
+│   │   │   │   ├── config/
+│   │   │   │   │   ├── RestTemplateConfig.java
+│   │   │   │   │   └── CorsConfig.java
+│   │   │   │   └── exception/
+│   │   │   │       ├── GlobalExceptionHandler.java
+│   │   │   │       └── BusinessException.java
+│   │   │   └── resources/
+│   │   │       ├── application.yml
+│   │   │       └── schema.sql
+│   │   └── test/
+│   │       └── java/com/englishlearning/
+│   └── data/                          # H2 database files (gitignored)
+│
+├── prompts/                           # AI Prompt library
+│   ├── anki_prompt_V9.txt             # Core: Anki card generation
+│   ├── dictionary_promt.txt           # Word/phrase analysis
+│   ├── prompt.md                      # Two-stage coach
+│   ├── prompt_srt_format.txt          # Subtitle cleaning
+│   └── listen_speak_prompt.txt        # Listening/speaking analysis
+│
+├── text_annotation_tool_v15.html      # Legacy: desktop annotation tool
+├── text-annotation_tool_mobile_CET4.html  # Legacy: mobile CET-4 tool
+├── subtitle_cleaner.html              # Legacy: subtitle cleaner
+│
+└── docs/                              # Documentation
+    ├── ARCHITECTURE.md
+    ├── COMMIT_CONVENTION.md
+    ├── CONTRIBUTING.md
+    └── API.md                         # (future)
+```
+
+---
+
+## Key Design Principles
+
+1. **渐进增强** — MVP 优先扩展核心标注 + AI 分析 + Anki 导入，后续加上网页端复习
+2. **本地优先** — 数据先存本地，后端只做代理和加速，不依赖云服务
+3. **Prompt 即配置** — AI 行为由 Prompt 驱动，代码中不硬编码 AI 逻辑
+4. **零构建** — 前端无构建工具链，后端标准 Maven 构建
+5. **个人工具** — 不追求高并发、分布式、用户体系，保持简单
+
+---
+
+## Future Considerations
+
+- **云端同步**: 后续如果需要多设备同步，后端可部署到云服务器（Railway / Fly.io 等轻量平台）
+- **多人使用**: 如需共享词汇库，Spring Boot 可无缝集成 Spring Security + JWT
+- **移动端**: 现阶段专注桌面 Chrome 扩展，后续考虑移动端浏览器扩展
+- **数据库升级**: H2 → PostgreSQL 只需改 application.yml 配置

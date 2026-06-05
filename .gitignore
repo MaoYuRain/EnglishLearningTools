@@ -1,0 +1,68 @@
+# --- macOS ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# --- IDE ---
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+.factorypath
+
+# --- Java / Spring Boot ---
+backend/target/
+backend/build/
+backend/*.jar
+backend/*.war
+backend/bin/
+*.class
+*.jar
+*.war
+*.nar
+hs_err_pid*
+replay_pid*
+
+# --- Maven ---
+backend/target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+
+# --- Gradle ---
+.gradle/
+backend/build/
+
+# --- Chrome Extension ---
+extension/*.zip
+
+# --- Logs ---
+*.log
+log/
+logs/
+
+# --- Env / Secrets ---
+.env
+.env.*
+*.secret
+application-local.yml
+application-local.properties
+
+# --- Temp ---
+tmp/
+temp/
+*.tmp
