@@ -764,6 +764,15 @@ function showAiResultModal(analysis, spanEl) {
     });
   });
 
+  // Anki 导入按钮
+  var ankiImportBtns = overlay.querySelectorAll('.ai-anki-import-btn');
+  ankiImportBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var blockEl = btn.closest('.ai-anki-block');
+      importAnkiCards(btn, blockEl);
+    });
+  });
+
   document.documentElement.appendChild(overlay);
   _aiModalOverlay = overlay;
 }
@@ -843,6 +852,15 @@ function showCachedResultModal(analysis, spanEl) {
         .then(() => { btn.textContent = '✓ 已复制'; btn.className = 'ai-anki-copy-btn copied'; })
         .catch(() => { btn.textContent = '✗ 复制失败'; btn.className = 'ai-anki-copy-btn failed'; });
       setTimeout(() => { btn.textContent = '复制'; btn.className = 'ai-anki-copy-btn'; }, 2000);
+    });
+  });
+
+  // Anki 导入按钮（与 showAiResultModal 对应）
+  var importBtns = overlay.querySelectorAll('.ai-anki-import-btn');
+  importBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var blockEl = btn.closest('.ai-anki-block');
+      importAnkiCards(btn, blockEl);
     });
   });
 
@@ -1024,7 +1042,11 @@ function enhanceAnkiCodeBlocks(html) {
 
       var header = document.createElement('div');
       header.className = 'ai-anki-header';
-      header.innerHTML = '<span>anki.txt</span><button class="ai-anki-copy-btn">复制</button>';
+      header.innerHTML = '<span>anki.txt</span>' +
+        '<div class="ai-anki-actions">' +
+          '<button class="ai-anki-copy-btn">复制</button>' +
+          '<button class="ai-anki-import-btn">导入牌组</button>' +
+        '</div>';
 
       ankiBlock.appendChild(header);
       // 将 <pre> 移入 anki-block
@@ -1046,6 +1068,86 @@ function escapeHtml(str) {
   const div = document.createElement('div');
   div.appendChild(document.createTextNode(str));
   return div.innerHTML;
+}
+
+/**
+ * 将 Anki 代码块中的卡片导入到指定牌组（通过 AnkiConnect）
+ * @param {HTMLElement} btn 导入按钮元素
+ * @param {HTMLElement} blockEl .ai-anki-block 元素
+ */
+async function importAnkiCards(btn, blockEl) {
+  var pre = blockEl.querySelector('pre');
+  if (!pre) return;
+  var text = pre.textContent.trim();
+  if (!text) return;
+
+  // 1. 从 storage 读取 Anki 配置（用户已在选项页配置）
+  var items = await chrome.storage.sync.get({
+    ankiUrl: 'http://localhost:8765',
+    defaultDeck: '',
+  });
+  var ankiUrl = items.ankiUrl;
+  var deckName = items.defaultDeck;
+
+  // 2. 如果没有默认牌组，提示用户输入
+  if (!deckName) {
+    deckName = prompt('请输入目标 Anki 牌组名称:', 'English::Reading');
+    if (!deckName) return;
+  }
+
+  // 3. 解析 TSV → Anki notes（每行一个卡片，Tab 分隔 Front/Back）
+  var lines = text.split('\n').filter(function (line) { return line.indexOf('\t') !== -1; });
+  var notes = lines.map(function (line) {
+    var tabIdx = line.indexOf('\t');
+    return {
+      deckName: deckName,
+      modelName: 'Basic',
+      fields: {
+        Front: line.substring(0, tabIdx),
+        Back: line.substring(tabIdx + 1),
+      },
+      tags: ['english-learning-tools'],
+    };
+  });
+
+  if (notes.length === 0) return;
+
+  // 4. 按钮加载状态
+  var originalText = btn.textContent;
+  btn.textContent = '导入中...';
+  btn.disabled = true;
+
+  try {
+    var data = await chrome.runtime.sendMessage({
+      action: 'ankiRequest',
+      ankiUrl: ankiUrl,
+      body: {
+        action: 'addNotes',
+        version: 6,
+        params: { notes: notes },
+      },
+    });
+    if (data.error) {
+      btn.textContent = '✗ ' + data.error;
+      btn.className = 'ai-anki-import-btn failed';
+    } else {
+      var imported = Array.isArray(data.result)
+        ? data.result.filter(function (id) { return id !== null; }).length
+        : 0;
+      btn.textContent = '✓ 已导入 ' + imported + '/' + notes.length;
+      btn.className = 'ai-anki-import-btn success';
+    }
+  } catch (err) {
+    btn.textContent = '✗ 连接失败';
+    btn.className = 'ai-anki-import-btn failed';
+  }
+
+  // 5. 3 秒后恢复按钮状态
+  setTimeout(function () {
+    btn.textContent = originalText;
+    btn.className = 'ai-anki-import-btn';
+    btn.disabled = false;
+  }, 3000);
 }
 
 /**
@@ -1107,7 +1209,7 @@ function showButtonFeedback(label, state) {
  */
 function onAnnotationEnter(e) {
   if (!enabled) return;
-  const spanEl = e.target.closest('[data-ann-id]');
+  var spanEl = e.target?.closest?.('[data-ann-id]');
   if (!spanEl) return;
   showAiButton(spanEl);
 }
@@ -1117,7 +1219,7 @@ function onAnnotationEnter(e) {
  */
 function onAnnotationLeave(e) {
   if (!enabled) return;
-  const spanEl = e.target.closest('[data-ann-id]');
+  var spanEl = e.target?.closest?.('[data-ann-id]');
   if (!spanEl) return;
   scheduleHideAiButton();
 }

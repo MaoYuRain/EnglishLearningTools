@@ -522,6 +522,46 @@
   color: #fff;
 }
 
+/* Anki 操作按钮容器 */
+.ai-anki-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Anki 导入牌组按钮 */
+.ai-anki-import-btn {
+  padding: 3px 10px;
+  border: 1px solid #27ae60;
+  border-radius: 4px;
+  background: transparent;
+  color: #27ae60;
+  cursor: pointer;
+  font-size: 11px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.ai-anki-import-btn:hover {
+  background: #27ae60;
+  color: #fff;
+}
+
+.ai-anki-import-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.ai-anki-import-btn.success {
+  background: #27ae60;
+  border-color: #27ae60;
+  color: #fff;
+}
+
+.ai-anki-import-btn.failed {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}
+
 .ai-anki-block pre {
   margin: 0;
   padding: 12px 14px;

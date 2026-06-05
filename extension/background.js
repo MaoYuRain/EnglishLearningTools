@@ -120,6 +120,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       });
       return true;
 
+    // ----- Anki 代理（content script 无法直接跨域 localhost:8765）-----
+    case 'ankiRequest':
+      fetch(msg.ankiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(msg.body),
+      })
+        .then((res) => res.json())
+        .then((data) => sendResponse(data))
+        .catch((err) => sendResponse({ error: err.message }));
+      return true; // 异步响应
+
     // ----- 其他 -----
     case 'ping':
       sendResponse({ ok: true, version: '1.0.0' });

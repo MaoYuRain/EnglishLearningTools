@@ -50,6 +50,7 @@ function loadContentJs() {
       escapeHtml,
       renderMarkdownToHtml,
       enhanceAnkiCodeBlocks,
+      importAnkiCards,
     };
   `;
   eval(contentJsSrc + exportCode);
@@ -182,13 +183,16 @@ describe('renderMarkdownToHtml — 完整 markdown 渲染', () => {
 // ================================================================
 
 describe('enhanceAnkiCodeBlocks — Anki 代码块增强', () => {
-  test('含 tab 的代码块被包裹为 ai-anki-block 并添加复制按钮', () => {
+  test('含 tab 的代码块被包裹为 ai-anki-block 并添加复制和导入按钮', () => {
     const input = '<pre><code>hello\tworld\nfoo\tbar</code></pre>';
     const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(input);
     expect(html).toContain('ai-anki-block');
     expect(html).toContain('ai-anki-copy-btn');
+    expect(html).toContain('ai-anki-import-btn');
+    expect(html).toContain('ai-anki-actions');
     expect(html).toContain('anki.txt');
     expect(html).toContain('复制');
+    expect(html).toContain('导入牌组');
     // 内容保留
     expect(html).toContain('hello\tworld');
   });
@@ -280,6 +284,8 @@ describe('完整 AI 响应渲染', () => {
     expect(html).toContain('ai-anki-block');
     expect(html).toContain('anki.txt');
     expect(html).toContain('ai-anki-copy-btn');
+    expect(html).toContain('ai-anki-import-btn');
+    expect(html).toContain('导入牌组');
     // 代码内容保留
     expect(html).toContain('stakeholder\t');
     expect(html).toContain('mitigate the impact');
@@ -314,5 +320,207 @@ describe('完整 AI 响应渲染', () => {
     const html = window.__ELT_TEST__.renderMarkdownToHtml(analysis);
     expect(html).toContain('<p>');
     expect(html).toContain('Plain text without any markdown.');
+  });
+});
+
+// ================================================================
+// 测试 4: importAnkiCards
+// ================================================================
+
+describe('importAnkiCards — Anki 导入功能', () => {
+  /** 创建 mock .ai-anki-block DOM 结构 */
+  function createMockAnkiBlock(tsvContent) {
+    const block = document.createElement('div');
+    block.className = 'ai-anki-block';
+    const pre = document.createElement('pre');
+    pre.textContent = tsvContent;
+    block.appendChild(pre);
+    return block;
+  }
+
+  /** 创建 mock 按钮 */
+  function createMockBtn() {
+    const btn = document.createElement('button');
+    btn.className = 'ai-anki-import-btn';
+    btn.textContent = '导入牌组';
+    return btn;
+  }
+
+  /** mock chrome.runtime.sendMessage 返回指定结果 */
+  function mockSendMessage(result) {
+    global.chrome.runtime.sendMessage = jest.fn(() => Promise.resolve(result));
+  }
+
+  beforeEach(() => {
+    // 默认 mock chrome.storage 返回 Anki 配置
+    global.chrome.storage.sync.get = jest.fn((keys, cb) => {
+      const items = { ankiUrl: 'http://localhost:8765', defaultDeck: 'English::Reading' };
+      if (typeof keys === 'function') {
+        cb = keys;
+        cb(items);
+      } else if (cb) {
+        cb(items);
+      } else {
+        return Promise.resolve(items);
+      }
+    });
+    // 默认 mock sendMessage 返回空结果
+    global.chrome.runtime.sendMessage = jest.fn(() => Promise.resolve({}));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('成功导入：TSV 数据被正确解析并调用 addNotes', async () => {
+    mockSendMessage({ result: [1234567890, 1234567891], error: null });
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld\nfoo\tbar');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    // 验证 chrome.runtime.sendMessage 被调用
+    expect(global.chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
+    const callArg = global.chrome.runtime.sendMessage.mock.calls[0][0];
+    expect(callArg.action).toBe('ankiRequest');
+    expect(callArg.ankiUrl).toBe('http://localhost:8765');
+
+    // 验证 request body
+    expect(callArg.body.action).toBe('addNotes');
+    expect(callArg.body.version).toBe(6);
+    expect(callArg.body.params.notes).toHaveLength(2);
+    expect(callArg.body.params.notes[0]).toEqual({
+      deckName: 'English::Reading',
+      modelName: 'Basic',
+      fields: { Front: 'hello', Back: 'world' },
+      tags: ['english-learning-tools'],
+    });
+    expect(callArg.body.params.notes[1]).toEqual({
+      deckName: 'English::Reading',
+      modelName: 'Basic',
+      fields: { Front: 'foo', Back: 'bar' },
+      tags: ['english-learning-tools'],
+    });
+
+    // 验证按钮状态
+    expect(btn.textContent).toContain('✓ 已导入 2/2');
+    expect(btn.className).toContain('success');
+  });
+
+  test('部分成功：AnkiConnect 返回 null 的项不计入', async () => {
+    mockSendMessage({ result: [1234567890, null], error: null });
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld\nfoo\tbar');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(btn.textContent).toContain('✓ 已导入 1/2');
+    expect(btn.className).toContain('success');
+  });
+
+  test('AnkiConnect 返回 error 时显示错误', async () => {
+    mockSendMessage({ result: null, error: 'deck not found' });
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(btn.textContent).toContain('deck not found');
+    expect(btn.className).toContain('failed');
+  });
+
+  test('background 转发失败时显示连接失败', async () => {
+    global.chrome.runtime.sendMessage = jest.fn(() =>
+      Promise.reject(new Error('Could not establish connection'))
+    );
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(btn.textContent).toContain('连接失败');
+    expect(btn.className).toContain('failed');
+  });
+
+  test('AnkiConnect 返回 error 消息时显示具体错误', async () => {
+    mockSendMessage({ error: 'deck not found' });
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(btn.textContent).toContain('deck not found');
+    expect(btn.className).toContain('failed');
+  });
+
+  test('空 TSV 内容不发起请求', async () => {
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+  });
+
+  test('不包含 tab 的行被跳过', async () => {
+    mockSendMessage({ result: [], error: null });
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('notsv\nhello\tworld');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(global.chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
+    const callArg = global.chrome.runtime.sendMessage.mock.calls[0][0];
+    expect(callArg.body.params.notes).toHaveLength(1);
+    expect(callArg.body.params.notes[0].fields.Front).toBe('hello');
+  });
+
+  test('无 defaultDeck 时弹 prompt 要求输入', async () => {
+    global.chrome.storage.sync.get = jest.fn((keys, cb) => {
+      const items = { ankiUrl: 'http://localhost:8765', defaultDeck: '' };
+      if (typeof keys === 'function') {
+        cb = keys;
+        cb(items);
+      } else if (cb) {
+        cb(items);
+      } else {
+        return Promise.resolve(items);
+      }
+    });
+    mockSendMessage({ result: [1234567890], error: null });
+
+    global.prompt = jest.fn(() => 'MyCustomDeck');
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(global.prompt).toHaveBeenCalled();
+    const callArg = global.chrome.runtime.sendMessage.mock.calls[0][0];
+    expect(callArg.body.params.notes[0].deckName).toBe('MyCustomDeck');
+
+    delete global.prompt;
+  });
+
+  test('prompt 被取消时不发起请求', async () => {
+    global.chrome.storage.sync.get = jest.fn((keys, cb) => {
+      const items = { ankiUrl: 'http://localhost:8765', defaultDeck: '' };
+      if (typeof keys === 'function') {
+        cb = keys;
+        cb(items);
+      } else if (cb) {
+        cb(items);
+      } else {
+        return Promise.resolve(items);
+      }
+    });
+    global.prompt = jest.fn(() => null);
+    const btn = createMockBtn();
+    const block = createMockAnkiBlock('hello\tworld');
+
+    await window.__ELT_TEST__.importAnkiCards(btn, block);
+
+    expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    delete global.prompt;
   });
 });
