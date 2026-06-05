@@ -41,17 +41,17 @@ public class AiService {
     }
 
     /**
-     * 从 classpath 加载 prompts/anki-v9.txt 作为 system prompt
+     * 从 classpath 加载 prompts/anki-v10.txt 作为 system prompt
      */
     private String loadSystemPrompt() {
         try {
-            ClassPathResource resource = new ClassPathResource("prompts/anki-v9.txt");
+            ClassPathResource resource = new ClassPathResource("prompts/anki-v10.txt");
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
                 return reader.lines().collect(Collectors.joining("\n"));
             }
         } catch (Exception e) {
-            throw new RuntimeException("Failed to load system prompt from classpath: prompts/anki-v9.txt", e);
+            throw new RuntimeException("Failed to load system prompt from classpath: prompts/anki-v10.txt", e);
         }
     }
 
