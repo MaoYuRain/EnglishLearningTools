@@ -47,6 +47,9 @@ buildNumber.properties
 .gradle/
 backend/build/
 
+# --- Node.js ---
+node_modules/
+
 # --- Chrome Extension ---
 extension/*.zip
 
