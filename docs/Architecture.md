@@ -72,6 +72,10 @@ The front-facing tool that lives in the browser.
 - `extension/content.js` — 页面注入主脚本
 - `extension/popup.html/css/js` — 弹出面板
 - `extension/options.html/css/js` — 设置页面
+- `extension/lib/content-dom.js` — DOM Range 工具函数（从 content.js 提取，供测试引用）
+- `extension/lib/annotator.js` — 标注数据模型 & 核心工具函数
+- `extension/lib/storage.js` — chrome.storage 封装
+- `extension/tests/` — Jest 单元测试（8 个测试文件，214 个测试用例）
 
 ### 2. Spring Boot Backend (`backend/`)
 
@@ -199,7 +203,8 @@ EnglishLearningTools/
 │   │   ├── options.css
 │   │   └── options.js
 │   ├── lib/                           # Shared utilities
-│   │   ├── annotator.js               # Annotation logic
+│   │   ├── annotator.js               # Annotation logic / data model
+│   │   ├── content-dom.js             # DOM Range / highlight utilities (extracted for testing)
 │   │   ├── storage.js                 # IndexedDB wrapper
 │   │   ├── api.js                     # Backend API client
 │   │   └── anki-reviewer.js           # Anki card reviewer
