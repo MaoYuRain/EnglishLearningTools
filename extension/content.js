@@ -580,6 +580,23 @@ function disposeAiButton() {
 // ===== AI 分析核心逻辑 =====
 
 /**
+ * 保存 AI 分析结果到 storage（按 annotation id 索引）
+ * @param {string} annId
+ * @param {string} analysis markdown 文本
+ */
+function saveAiResultToStorage(annId, analysis) {
+  const url = window.location.href;
+  chrome.storage.local.get(url, (items) => {
+    const annotations = items[url] || [];
+    const found = annotations.find((a) => a.id === annId);
+    if (!found) return;
+    found.aiResult = analysis;
+    found.updatedAt = new Date().toISOString();
+    chrome.storage.local.set({ [url]: annotations });
+  });
+}
+
+/**
  * 处理 AI 分析：收集上下文 → 调用后端 API → 渲染结果弹窗
  * @param {HTMLElement} spanEl 标注 <span> 元素
  */
@@ -600,7 +617,9 @@ function handleAiAnalysis(spanEl) {
   // 3. 调用后端 API
   ELT_API.callAiAnalyze(apiParams)
     .then((analysis) => {
-      // 成功 → 隐藏按钮，渲染弹窗
+      // 成功 → 保存结果到 storage
+      saveAiResultToStorage(spanEl.dataset.annId, analysis);
+      // 隐藏按钮，渲染弹窗
       hideAiButton();
       showAiResultModal(analysis, spanEl);
     })
@@ -714,6 +733,72 @@ function closeAiResultModal() {
     _aiModalOverlay.remove();
   }
   _aiModalOverlay = null;
+}
+
+/**
+ * 展示缓存的 AI 分析结果弹窗（点击标注时触发）
+ * @param {string} analysis AI 返回的 Markdown 文本
+ * @param {HTMLElement} spanEl 当前标注元素（用于重新分析）
+ */
+function showCachedResultModal(analysis, spanEl) {
+  closeAiResultModal();
+
+  const overlay = document.createElement('div');
+  overlay.id = '__elt_ai_modal_overlay';
+
+  const markdownHtml = renderMarkdownToHtml(analysis);
+  const enhancedHtml = enhanceAnkiCodeBlocks(markdownHtml);
+
+  overlay.innerHTML = `
+    <div id="__elt_ai_modal">
+      <div class="ai-modal-header">
+        <h2>AI 分析结果 <span class="ai-cached-badge">已缓存</span></h2>
+        <button class="ai-modal-close-btn" id="__elt_ai_modal_close" title="关闭">✕</button>
+      </div>
+      <div class="ai-modal-body">
+        <div class="ai-explanation">${enhancedHtml}</div>
+      </div>
+      <div class="ai-modal-footer">
+        <button id="__elt_ai_modal_btn_reanalyze" class="ai-btn-reanalyze">重新分析</button>
+        <button id="__elt_ai_modal_btn_close">关闭</button>
+      </div>
+    </div>
+  `;
+
+  // 关闭事件
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeAiResultModal();
+  });
+  overlay.querySelector('#__elt_ai_modal_close').addEventListener('click', closeAiResultModal);
+  overlay.querySelector('#__elt_ai_modal_btn_close').addEventListener('click', closeAiResultModal);
+
+  // ESC 键关闭
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') { closeAiResultModal(); document.removeEventListener('keydown', onKeyDown); }
+  };
+  document.addEventListener('keydown', onKeyDown);
+
+  // 重新分析按钮
+  overlay.querySelector('#__elt_ai_modal_btn_reanalyze').addEventListener('click', () => {
+    closeAiResultModal();
+    handleAiAnalysis(spanEl);
+  });
+
+  // Anki 复制按钮
+  const ankiCopyBtns = overlay.querySelectorAll('.ai-anki-copy-btn');
+  ankiCopyBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pre = btn.closest('.ai-anki-block').querySelector('pre');
+      const text = pre ? pre.textContent : '';
+      copyToClipboard(text)
+        .then(() => { btn.textContent = '✓ 已复制'; btn.className = 'ai-anki-copy-btn copied'; })
+        .catch(() => { btn.textContent = '✗ 复制失败'; btn.className = 'ai-anki-copy-btn failed'; });
+      setTimeout(() => { btn.textContent = '复制'; btn.className = 'ai-anki-copy-btn'; }, 2000);
+    });
+  });
+
+  document.documentElement.appendChild(overlay);
+  _aiModalOverlay = overlay;
 }
 
 /**
@@ -988,13 +1073,262 @@ function onAnnotationLeave(e) {
   scheduleHideAiButton();
 }
 
+/**
+ * 单击已有标注 → 查看缓存的 AI 分析结果
+ */
+function onAnnotationClick(e) {
+  if (!enabled) return;
+  // 点击 AI 按钮或类型编辑气泡时不触发
+  if (e.target.closest('#__elt_ai_btn') || e.target.closest('#__elt_type_changer')) return;
+
+  const spanEl = e.target.closest('[data-ann-id]');
+  if (!spanEl) return;
+
+  const annId = spanEl.dataset.annId;
+  const url = window.location.href;
+
+  chrome.storage.local.get(url, (items) => {
+    const annotations = items[url] || [];
+    const annotation = annotations.find((a) => a.id === annId);
+    if (annotation && annotation.aiResult) {
+      showCachedResultModal(annotation.aiResult, spanEl);
+    }
+    // 无缓存 → 不做操作，hover AI 按钮仍然可用
+  });
+}
+
+// ===== 浮动工具栏 =====
+
+let _toolbar = null;
+let _toolbarStats = null;
+let _toolbarBtn = null;
+
+function getToolbar() {
+  if (_toolbar) return _toolbar;
+  _toolbar = document.createElement('div');
+  _toolbar.id = '__elt_toolbar';
+  _toolbarStats = document.createElement('span');
+  _toolbarStats.style.cssText = 'color:#666;font-size:12px;';
+  _toolbarBtn = document.createElement('button');
+  _toolbarBtn.className = 'btn';
+  _toolbarBtn.textContent = '🔍 一键分析全部';
+  _toolbarBtn.addEventListener('click', batchAnalyzeAll);
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'btn-close';
+  closeBtn.textContent = '✕';
+  closeBtn.addEventListener('click', () => { _toolbar.classList.remove('show'); });
+  _toolbar.appendChild(_toolbarStats);
+  _toolbar.appendChild(createDivider());
+  _toolbar.appendChild(_toolbarBtn);
+  _toolbar.appendChild(createDivider());
+  _toolbar.appendChild(closeBtn);
+  document.documentElement.appendChild(_toolbar);
+  return _toolbar;
+}
+
+function createDivider() {
+  const d = document.createElement('span');
+  d.className = 'toolbar-divider';
+  return d;
+}
+
+function updateToolbarStats() {
+  const count = document.querySelectorAll('[data-ann-id]').length;
+  const toolbar = getToolbar();
+  _toolbarStats.textContent = `本页 ${count} 个标注`;
+  _toolbarBtn.disabled = count === 0;
+  toolbar.classList.add('show');
+}
+
+/**
+ * 收集全页标注，按句子分组（同句多个标注合并为一批）
+ */
+function collectBatchGroups() {
+  const spanEls = document.querySelectorAll('[data-ann-id]');
+  const processedIds = new Set();
+  const groups = [];
+  for (const spanEl of spanEls) {
+    const id = spanEl.dataset.annId;
+    if (processedIds.has(id)) continue;
+    const type = spanEl.className.replace('ann-', '');
+    const ctx = collectAnnotationContext(spanEl);
+    const sentenceAnnIds = [];
+    for (const other of spanEls) {
+      if (sentenceAnnIds.length >= ctx.annotations.length) break;
+      if (ctx.annotations.includes(other.textContent.trim())) {
+        sentenceAnnIds.push(other.dataset.annId);
+      }
+    }
+    sentenceAnnIds.forEach((aid) => processedIds.add(aid));
+    groups.push({
+      sentenceText: ctx.sentenceText,
+      toBeExplainedList: ctx.annotations,
+      toBeExplainedSentence: type === 'sentence' ? ctx.sentenceText : '',
+      annotationIds: sentenceAnnIds,
+    });
+  }
+  return groups;
+}
+
+// ===== 批量分析 =====
+
+let _batchRunning = false;
+
+async function batchAnalyzeAll() {
+  if (_batchRunning) return;
+  _batchRunning = true;
+  const groups = collectBatchGroups();
+  if (groups.length === 0) {
+    showBatchToast('请先在页面上标注文本', 'warn');
+    _batchRunning = false;
+    return;
+  }
+  _toolbarBtn.disabled = true;
+  _toolbarBtn.textContent = '分析中...';
+  showBatchProgress(0, groups.length);
+  const CONCURRENCY = 5;
+  const queue = [...groups];
+  const inFlight = new Set();
+  let completed = 0;
+  const errors = [];
+  while (queue.length > 0 || inFlight.size > 0) {
+    while (inFlight.size < CONCURRENCY && queue.length > 0) {
+      const group = queue.shift();
+      const apiParams = {
+        context: group.sentenceText,
+        toBeExplainedList: group.toBeExplainedList,
+        toBeExplainedSentence: group.toBeExplainedSentence,
+      };
+      const callWithRetry = (retries = 1) =>
+        ELT_API.callAiAnalyze(apiParams)
+          .then((analysis) => {
+            group.annotationIds.forEach((annId) => saveAiResultToStorage(annId, analysis));
+          })
+          .catch((err) => {
+            if (retries > 0) return callWithRetry(0);
+            errors.push({ sentence: group.sentenceText.slice(0, 50), error: err.message || '分析失败' });
+          });
+      const promise = callWithRetry().finally(() => {
+        inFlight.delete(promise);
+        completed++;
+        showBatchProgress(completed, groups.length);
+        _toolbarBtn.textContent = `分析中 ${completed}/${groups.length}`;
+      });
+      inFlight.add(promise);
+    }
+    if (inFlight.size > 0) await Promise.race(inFlight);
+  }
+  removeBatchProgress();
+  _toolbarBtn.disabled = false;
+  _toolbarBtn.textContent = '🔍 一键分析全部';
+  _batchRunning = false;
+  if (errors.length === 0) {
+    showBatchToast(`✅ AI 分析完成！共分析 ${groups.length} 个句子`, 'success');
+  } else {
+    showBatchErrorModal(groups.length - errors.length, groups.length, errors);
+  }
+}
+
+function showBatchProgress(current, total) {
+  let el = document.getElementById('__elt_batch_overlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = '__elt_batch_overlay';
+    el.innerHTML = '<div style="background:#fff;border-radius:12px;padding:32px 40px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,0.18);font-family:sans-serif;"><div class="ai-spinner"></div><p style="margin:12px 0 0;color:#555;font-size:14px;">正在批量分析标注...</p><div style="margin:12px auto 0;width:200px;height:6px;background:#eee;border-radius:3px;overflow:hidden;"><div id="__elt_batch_progress_bar" style="height:100%;width:0%;background:#5b6abf;border-radius:3px;transition:width 0.3s;"></div></div><p id="__elt_batch_progress_detail" style="margin:4px 0 0;color:#999;font-size:12px;">0 / 0</p></div>';
+    el.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.3);z-index:2147483647;display:flex;align-items:center;justify-content:center;';
+    document.documentElement.appendChild(el);
+  }
+  const d = el.querySelector('#__elt_batch_progress_detail');
+  const b = el.querySelector('#__elt_batch_progress_bar');
+  if (d) d.textContent = `${current} / ${total}`;
+  if (b) b.style.width = `${total > 0 ? (current / total) * 100 : 0}%`;
+}
+
+function removeBatchProgress() {
+  const el = document.getElementById('__elt_batch_overlay');
+  if (el) el.remove();
+}
+
+function showBatchToast(msg, type) {
+  const t = document.createElement('div');
+  const bg = type === 'success' ? '#27ae60' : type === 'warn' ? '#e67e22' : '#c0392b';
+  t.innerHTML = `<div style="background:${bg};color:#fff;border-radius:8px;padding:12px 20px;position:fixed;bottom:24px;right:24px;z-index:2147483647;font-family:sans-serif;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,0.15);max-width:360px;"><span>${msg}</span><button onclick="this.parentElement.remove()" style="margin-left:12px;padding:2px 8px;border:1px solid rgba(255,255,255,0.4);border-radius:4px;cursor:pointer;font-size:12px;background:transparent;color:#fff;">关闭</button></div>`;
+  document.documentElement.appendChild(t);
+  setTimeout(() => { if (t.isConnected) t.remove(); }, 8000);
+}
+
+function showBatchErrorModal(ok, total, errors) {
+  const o = document.createElement('div');
+  o.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);z-index:2147483647;display:flex;align-items:center;justify-content:center;';
+  const list = errors.map((e, i) => `<div style="margin:4px 0;font-size:12px;color:#c0392b;"><strong>#${i+1}</strong> ${e.sentence} — ${e.error}</div>`).join('');
+  o.innerHTML = `<div style="background:#fff;border-radius:12px;padding:24px 28px;max-width:480px;box-shadow:0 8px 32px rgba(0,0,0,0.18);font-family:sans-serif;"><h3 style="margin:0 0 8px;font-size:16px;color:#e67e22;">⚠️ 部分分析失败</h3><p style="margin:0 0 12px;font-size:13px;color:#666;">成功 ${ok} / ${total} 组，${errors.length} 组失败</p><div style="max-height:200px;overflow-y:auto;margin-bottom:16px;">${list}</div><div style="display:flex;gap:8px;justify-content:flex-end;"><button id="__elt_batch_retry" style="padding:6px 16px;border:none;border-radius:6px;background:#5b6abf;color:#fff;cursor:pointer;font-size:13px;">重试失败项</button><button id="__elt_batch_close" style="padding:6px 16px;border:1px solid #d0d0d0;border-radius:6px;background:#f8f8f8;cursor:pointer;font-size:13px;">关闭</button></div></div>`;
+  o.querySelector('#__elt_batch_retry').addEventListener('click', () => { o.remove(); batchAnalyzeAll(); });
+  o.querySelector('#__elt_batch_close').addEventListener('click', () => { o.remove(); });
+  document.documentElement.appendChild(o);
+}
+
+/**
+ * 从 storage 恢复页面的标注（页面刷新后重新高亮）
+ */
+function restoreAnnotationsFromStorage() {
+  const url = window.location.href;
+  chrome.storage.local.get(url, (items) => {
+    const annotations = items[url] || [];
+    if (annotations.length === 0) return;
+
+    // 收集 body 下所有 TextNode
+    const textNodes = [];
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+      null,
+      false
+    );
+    let node;
+    while ((node = walker.nextNode())) {
+      textNodes.push(node);
+    }
+
+    annotations.forEach((ann) => {
+      if (!ann.text) return;
+
+      // 在 TextNode 中查找标注文本
+      for (const textNode of textNodes) {
+        const content = textNode.textContent;
+        const idx = content.indexOf(ann.text);
+        if (idx === -1) continue;
+
+        try {
+          const range = document.createRange();
+          range.setStart(textNode, idx);
+          range.setEnd(textNode, idx + ann.text.length);
+          highlightRange(range, ann.id, ann.type);
+        } catch (e) {
+          console.warn('[ELT] restore annotation failed:', ann.id, e.message);
+        }
+        break;
+      }
+    });
+    // 恢复完成后更新工具栏
+    updateToolbarStats();
+  });
+}
+
 // ===== 初始化 =====
 function init() {
   document.addEventListener('mouseup', onMouseUp);
 
+  // 页面加载 → 恢复标注
+  restoreAnnotationsFromStorage();
+  // 同时也立即更新一次工具栏（恢复是异步的，先按当前 DOM 算）
+  updateToolbarStats();
+
   // 标注悬停 → AI 分析按钮（事件代理）
   document.addEventListener('mouseenter', onAnnotationEnter, true);
   document.addEventListener('mouseleave', onAnnotationLeave, true);
+
+  // 单击标注 → 查看缓存分析结果
+  document.addEventListener('click', onAnnotationClick);
 
   // 滚动时隐藏 AI 按钮
   window.addEventListener('scroll', () => {
@@ -1120,6 +1454,7 @@ function doAnnotation(type, range, text) {
     }
   );
 
+  updateToolbarStats();
   return annotation;
 }
 
@@ -1240,19 +1575,17 @@ function changeAnnotationType(annId, spanEl, newType) {
   spanEl.classList.add(`ann-${newType}`);
   spanEl.title = `[${newType}] ${spanEl.textContent.trim()}`;
 
-  // 更新 storage
-  chrome.storage.local.get('annotations', (result) => {
-    const all = result.annotations || {};
-    for (const url of Object.keys(all)) {
-      const anns = all[url];
-      const found = anns.find((a) => a.id === annId);
-      if (found) {
-        found.type = newType;
-        found.updatedAt = new Date().toISOString();
-        break;
-      }
+  // 更新 storage（清除缓存的分析结果）
+  const url = window.location.href;
+  chrome.storage.local.get(url, (result) => {
+    const annotations = result[url] || [];
+    const found = annotations.find((a) => a.id === annId);
+    if (found) {
+      found.type = newType;
+      found.aiResult = undefined; // 类型变更，缓存失效
+      found.updatedAt = new Date().toISOString();
     }
-    chrome.storage.local.set({ annotations: all });
+    chrome.storage.local.set({ [url]: annotations });
   });
 }
 
@@ -1267,18 +1600,18 @@ function deleteAnnotation(annId, spanEl) {
   if (parent) {
     const textNode = document.createTextNode(spanEl.textContent);
     parent.replaceChild(textNode, spanEl);
-    parent.normalize(); // 合并相邻文本节点
+    parent.normalize();
   }
 
   // 从 storage 删除
-  chrome.storage.local.get('annotations', (result) => {
-    const all = result.annotations || {};
-    for (const url of Object.keys(all)) {
-      all[url] = all[url].filter((a) => a.id !== annId);
-      if (all[url].length === 0) delete all[url];
-    }
-    chrome.storage.local.set({ annotations: all });
+  const url = window.location.href;
+  chrome.storage.local.get(url, (result) => {
+    const annotations = result[url] || [];
+    const filtered = annotations.filter((a) => a.id !== annId);
+    chrome.storage.local.set({ [url]: filtered });
   });
+
+  updateToolbarStats();
 }
 
 // ===== 检测选区是否落入已有标注范围 =====

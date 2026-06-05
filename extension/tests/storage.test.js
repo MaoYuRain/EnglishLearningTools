@@ -181,4 +181,49 @@ describe('Storage — local (标注数据)', () => {
       ).resolves.toBeUndefined();
     });
   });
+
+  describe('updateAnnotation()', () => {
+    test('更新指定标注的字段', async () => {
+      const ann = { id: 'ann-1', text: 'hello', type: 'word' };
+      chrome.storage.local._data['http://example.com'] = [ann];
+
+      const updated = await Storage.updateAnnotation('http://example.com', 'ann-1', {
+        type: 'phrase',
+        aiResult: 'analysis text',
+      });
+
+      expect(updated).toBeDefined();
+      expect(updated.type).toBe('phrase');
+      expect(updated.aiResult).toBe('analysis text');
+      expect(updated.updatedAt).toBeDefined();
+      // 确保 storage 已持久化
+      expect(chrome.storage.local._data['http://example.com'][0].type).toBe('phrase');
+    });
+
+    test('不存在的 ID 返回 null', async () => {
+      chrome.storage.local._data['http://example.com'] = [{ id: 'ann-1' }];
+      const result = await Storage.updateAnnotation('http://example.com', 'nonexistent', {
+        type: 'word',
+      });
+      expect(result).toBeNull();
+    });
+
+    test('不存在的 URL 返回 null', async () => {
+      const result = await Storage.updateAnnotation('http://empty.com', 'ann-1', {
+        type: 'word',
+      });
+      expect(result).toBeNull();
+    });
+
+    test('自动设置 updatedAt', async () => {
+      const ann = { id: 'ann-1', text: 'hello' };
+      chrome.storage.local._data['http://example.com'] = [ann];
+
+      const updated = await Storage.updateAnnotation('http://example.com', 'ann-1', { note: 'new note' });
+
+      expect(updated.updatedAt).toBeDefined();
+      const time = new Date(updated.updatedAt).getTime();
+      expect(time).toBeGreaterThan(0); // 有效日期
+    });
+  });
 });

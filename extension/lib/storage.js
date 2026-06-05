@@ -84,6 +84,31 @@ const Storage = {
       chrome.storage.local.remove(url, resolve);
     });
   },
+
+  /**
+   * 更新指定标注的字段
+   * @param {string} url 页面 URL
+   * @param {string} annId 标注 ID
+   * @param {object} fields 要更新的字段键值对
+   * @returns {Promise<object|null>} 更新后的标注对象，未找到返回 null
+   */
+  updateAnnotation(url, annId, fields) {
+    return new Promise((resolve) => {
+      chrome.storage.local.get(url, (items) => {
+        const annotations = items[url] || [];
+        const idx = annotations.findIndex((a) => a.id === annId);
+        if (idx === -1) { resolve(null); return; }
+
+        Object.assign(annotations[idx], fields, {
+          updatedAt: new Date().toISOString(),
+        });
+
+        chrome.storage.local.set({ [url]: annotations }, () => {
+          resolve(annotations[idx]);
+        });
+      });
+    });
+  },
 };
 
 export default Storage;

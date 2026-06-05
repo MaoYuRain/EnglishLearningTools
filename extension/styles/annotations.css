@@ -26,6 +26,8 @@
 /* ===== 浮动工具栏 ===== */
 #__elt_toolbar {
   position: fixed;
+  bottom: 20px;
+  right: 20px;
   z-index: 2147483647;
   display: none;
   align-items: center;
@@ -294,6 +296,29 @@
 
 .ai-modal-footer .ai-modal-btn-primary:hover {
   background: #4a59b0;
+}
+
+/* 缓存标注 */
+.ai-cached-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 400;
+  color: #27ae60;
+  background: #eafaf1;
+  border: 1px solid #a3d9b1;
+  border-radius: 4px;
+  padding: 1px 8px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.ai-btn-reanalyze {
+  background: #5b6abf !important;
+  color: #fff !important;
+  border-color: #5b6abf !important;
+}
+.ai-btn-reanalyze:hover {
+  background: #4a59b0 !important;
 }
 
 /* ===== 弹窗内容样式 ===== */
