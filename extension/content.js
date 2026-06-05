@@ -666,19 +666,61 @@ function hideAiButton() {
 let _aiModalOverlay = null;
 
 /**
+ * 构建语境信息 HTML（原文句子 + 文中高亮标注）
+ * 在句子文本中内联高亮标注词汇（颜色与网页标注一致）
+ * @param {object} ctx collectAnnotationContext 返回的结果
+ * @returns {string}
+ */
+function buildContextHtml(ctx) {
+  if (!ctx || !ctx.sentenceText) return '';
+
+  // 收集各标注文本对应的 DOM 元素 class（确定颜色）
+  const wordColors = {};
+  document.querySelectorAll('[data-ann-id]').forEach((el) => {
+    const text = el.textContent.trim();
+    if (ctx.annotations.includes(text) && !wordColors[text]) {
+      const cls = el.className;
+      if (cls.includes('ann-word')) wordColors[text] = '#fff3a3';
+      else if (cls.includes('ann-phrase')) wordColors[text] = '#bfe1ff';
+      else if (cls.includes('ann-sentence')) wordColors[text] = '#c7f5c2';
+    }
+  });
+
+  // 对句子中的标注词汇进行内联高亮（按文本长度降序，避免短词先匹配）
+  const sorted = [...ctx.annotations].sort((a, b) => b.length - a.length);
+  let html = escapeHtml(ctx.sentenceText);
+  sorted.forEach((word) => {
+    const bg = wordColors[word] || '#eaf0ff';
+    const escaped = escapeHtml(word);
+    html = html.replace(escaped, `<span style="background:${bg};border-radius:2px;padding:0 2px">${escaped}</span>`);
+  });
+
+  return `
+    <div class="ai-context-section">
+      <div class="ai-context-label">原文语境</div>
+      <div class="ai-context-sentence">${html}</div>
+    </div>
+  `;
+}
+
+/**
  * 展示 AI 分析结果弹窗
  * @param {string} analysis AI 返回的 Markdown 文本
  * @param {HTMLElement} spanEl 当前标注元素（用于重试）
  */
 function showAiResultModal(analysis, spanEl) {
-  closeAiResultModal(); // 关闭已有的
+  closeAiResultModal();
+  document.body.style.overflow = 'hidden';
 
   const overlay = document.createElement('div');
   overlay.id = '__elt_ai_modal_overlay';
 
-  // 整体 markdown 渲染 → Anki 代码块增强
   const markdownHtml = renderMarkdownToHtml(analysis);
   const enhancedHtml = enhanceAnkiCodeBlocks(markdownHtml);
+
+  // 收集语境信息
+  const ctx = collectAnnotationContext(spanEl);
+  const ctxHtml = buildContextHtml(ctx);
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -687,6 +729,7 @@ function showAiResultModal(analysis, spanEl) {
         <button class="ai-modal-close-btn" id="__elt_ai_modal_close" title="关闭">✕</button>
       </div>
       <div class="ai-modal-body">
+        ${ctxHtml}
         <div class="ai-explanation">${enhancedHtml}</div>
       </div>
       <div class="ai-modal-footer">
@@ -733,6 +776,7 @@ function closeAiResultModal() {
     _aiModalOverlay.remove();
   }
   _aiModalOverlay = null;
+  document.body.style.overflow = '';
 }
 
 /**
@@ -742,12 +786,16 @@ function closeAiResultModal() {
  */
 function showCachedResultModal(analysis, spanEl) {
   closeAiResultModal();
+  document.body.style.overflow = 'hidden';
 
   const overlay = document.createElement('div');
   overlay.id = '__elt_ai_modal_overlay';
 
   const markdownHtml = renderMarkdownToHtml(analysis);
   const enhancedHtml = enhanceAnkiCodeBlocks(markdownHtml);
+
+  const ctx = collectAnnotationContext(spanEl);
+  const ctxHtml = buildContextHtml(ctx);
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -756,6 +804,7 @@ function showCachedResultModal(analysis, spanEl) {
         <button class="ai-modal-close-btn" id="__elt_ai_modal_close" title="关闭">✕</button>
       </div>
       <div class="ai-modal-body">
+        ${ctxHtml}
         <div class="ai-explanation">${enhancedHtml}</div>
       </div>
       <div class="ai-modal-footer">

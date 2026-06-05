@@ -191,8 +191,8 @@
 
 #__elt_ai_modal {
   position: relative;
-  width: min(680px, calc(100vw - 48px));
-  max-height: min(580px, calc(100vh - 80px));
+  width: min(800px, calc(100vw - 48px));
+  max-height: min(700px, calc(100vh - 60px));
   background: #fff;
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
@@ -319,6 +319,47 @@
 }
 .ai-btn-reanalyze:hover {
   background: #4a59b0 !important;
+}
+
+/* ===== 弹窗语境信息 ===== */
+.ai-context-section {
+  background: #f8f9ff;
+  border: 1px solid #e0e5f0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.ai-context-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5b6abf;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.ai-context-sentence {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #333;
+}
+
+.ai-context-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ai-context-tag {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: #eaf0ff;
+  color: #4a59b0;
+  border: 1px solid #d0daf0;
 }
 
 /* ===== 弹窗内容样式 ===== */
