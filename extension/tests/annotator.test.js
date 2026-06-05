@@ -13,6 +13,12 @@ import {
   hasOverlap,
   dedupeAnnotations,
   findSentenceContext,
+  isWordChar,
+  isPunctBoundary,
+  countWords,
+  expandOffsets,
+  clipToNWords,
+  findSentenceOffsets,
   ANNOTATION_TYPES,
 } from '../lib/annotator.js';
 
@@ -248,5 +254,303 @@ describe('findSentenceContext()', () => {
     const ctx = findSentenceContext(text, 29, text.length);
     expect(ctx.text).toBe('How are you?');
     expect(ctx.sentenceEnd).toBe(text.length);
+  });
+});
+
+// ==================== isWordChar ====================
+
+describe('isWordChar()', () => {
+  test('英文字母 → true', () => {
+    expect(isWordChar('a')).toBe(true);
+    expect(isWordChar('Z')).toBe(true);
+  });
+
+  test('数字 → true', () => {
+    expect(isWordChar('5')).toBe(true);
+    expect(isWordChar('0')).toBe(true);
+  });
+
+  test('连字符 → true', () => {
+    expect(isWordChar('-')).toBe(true);
+  });
+
+  test('撇号 → true', () => {
+    expect(isWordChar("'")).toBe(true);
+  });
+
+  test('空白 → false', () => {
+    expect(isWordChar(' ')).toBe(false);
+    expect(isWordChar('\n')).toBe(false);
+    expect(isWordChar('\t')).toBe(false);
+  });
+
+  test('中文 → false', () => {
+    expect(isWordChar('中')).toBe(false);
+    expect(isWordChar('的')).toBe(false);
+  });
+
+  test('逗号句号等标点 → false', () => {
+    expect(isWordChar('.')).toBe(false);
+    expect(isWordChar(',')).toBe(false);
+    expect(isWordChar(';')).toBe(false);
+    expect(isWordChar('!')).toBe(false);
+    expect(isWordChar('?')).toBe(false);
+    expect(isWordChar(':')).toBe(false);
+  });
+
+  test('空字符串 → false', () => {
+    expect(isWordChar('')).toBe(false);
+  });
+});
+
+// ==================== isPunctBoundary ====================
+
+describe('isPunctBoundary()', () => {
+  test('逗号 → true', () => {
+    expect(isPunctBoundary(',')).toBe(true);
+  });
+
+  test('句号 → true', () => {
+    expect(isPunctBoundary('.')).toBe(true);
+  });
+
+  test('分号 → true', () => {
+    expect(isPunctBoundary(';')).toBe(true);
+  });
+
+  test('冒号 → true', () => {
+    expect(isPunctBoundary(':')).toBe(true);
+  });
+
+  test('问号感叹号 → true', () => {
+    expect(isPunctBoundary('?')).toBe(true);
+    expect(isPunctBoundary('!')).toBe(true);
+  });
+
+  test('括号 → true', () => {
+    expect(isPunctBoundary('(')).toBe(true);
+    expect(isPunctBoundary(')')).toBe(true);
+    expect(isPunctBoundary('[')).toBe(true);
+    expect(isPunctBoundary(']')).toBe(true);
+    expect(isPunctBoundary('{')).toBe(true);
+    expect(isPunctBoundary('}')).toBe(true);
+  });
+
+  test('连字符 → false', () => {
+    expect(isPunctBoundary('-')).toBe(false);
+  });
+
+  test('撇号 → false', () => {
+    expect(isPunctBoundary("'")).toBe(false);
+  });
+
+  test('英文字母 → false', () => {
+    expect(isPunctBoundary('a')).toBe(false);
+  });
+
+  test('空白 → false', () => {
+    expect(isPunctBoundary(' ')).toBe(false);
+  });
+
+  test('空字符串 → false', () => {
+    expect(isPunctBoundary('')).toBe(false);
+  });
+});
+
+// ==================== countWords ====================
+
+describe('countWords()', () => {
+  test('空字符串 → 0', () => {
+    expect(countWords('')).toBe(0);
+  });
+
+  test('空白字符串 → 0', () => {
+    expect(countWords('   ')).toBe(0);
+  });
+
+  test('单个单词 → 1', () => {
+    expect(countWords('hello')).toBe(1);
+    expect(countWords('world')).toBe(1);
+  });
+
+  test('复合词 → 1', () => {
+    expect(countWords('well-known')).toBe(1);
+    expect(countWords("don't")).toBe(1);
+  });
+
+  test('两个单词 → 2', () => {
+    expect(countWords('hello world')).toBe(2);
+  });
+
+  test('多个单词 → N', () => {
+    expect(countWords('the quick brown fox')).toBe(4);
+    expect(countWords('a b c d e')).toBe(5);
+  });
+
+  test('带标点的文本 → 只计单词', () => {
+    expect(countWords('hello, world!')).toBe(2);
+    expect(countWords('this is a test.')).toBe(4);
+  });
+
+  test('非字符串输入 → 0', () => {
+    expect(countWords(null)).toBe(0);
+    expect(countWords(undefined)).toBe(0);
+  });
+});
+
+// ==================== expandOffsets ====================
+
+describe('expandOffsets()', () => {
+  const text = 'The quick brown fox';
+
+  test('部分单词扩展到完整', () => {
+    // "qui" → "quick"
+    const result = expandOffsets(text, 4, 7);
+    expect(result).toEqual({ start: 4, end: 9 });
+  });
+
+  test('已完整单词保持不变', () => {
+    // "quick" → "quick"
+    const result = expandOffsets(text, 4, 9);
+    expect(result).toEqual({ start: 4, end: 9 });
+  });
+
+  test('去掉前导空白', () => {
+    const result = expandOffsets(text, 3, 7); // " quick" → "quick"
+    expect(result).toEqual({ start: 4, end: 9 });
+  });
+
+  test('去掉后缀空白', () => {
+    const result = expandOffsets(text, 4, 10); // "quick " → "quick"
+    expect(result).toEqual({ start: 4, end: 9 });
+  });
+
+  test('去掉首尾标点', () => {
+    // 假设文本 ". quick." 选 " quick" → "quick"
+    const t = '. quick.';
+    const result = expandOffsets(t, 1, 7); // " quick" → "quick"
+    expect(result).toEqual({ start: 2, end: 7 });
+  });
+
+  test('多词选区各自扩展', () => {
+    // "uick br" → "quick brown"
+    const result = expandOffsets(text, 5, 12);
+    expect(result).toEqual({ start: 4, end: 15 });
+  });
+
+  test('start=0 不越界', () => {
+    const result = expandOffsets(text, 0, 3); // "The" → "The"
+    expect(result).toEqual({ start: 0, end: 3 });
+  });
+
+  test('end=文本末尾 不越界', () => {
+    const result = expandOffsets(text, 16, text.length); // "fox"
+    expect(result).toEqual({ start: 16, end: 19 });
+  });
+
+  test('空选区返回相同偏移', () => {
+    const result = expandOffsets(text, 5, 5);
+    expect(result).toEqual({ start: 5, end: 5 });
+  });
+
+  test('无效范围返回相同偏移', () => {
+    const result = expandOffsets(text, 10, 5);
+    expect(result).toEqual({ start: 10, end: 5 });
+  });
+});
+
+// ==================== clipToNWords ====================
+
+describe('clipToNWords()', () => {
+  test('取前 1 个词', () => {
+    expect(clipToNWords('hello world foo', 1)).toBe('hello');
+  });
+
+  test('取前 3 个词', () => {
+    expect(clipToNWords('a b c d e', 3)).toBe('a b c');
+  });
+
+  test('遇逗号停止', () => {
+    expect(clipToNWords('hello, world foo', 3)).toBe('hello');
+  });
+
+  test('遇分号停止', () => {
+    expect(clipToNWords('hello; world', 3)).toBe('hello');
+  });
+
+  test('n 大于词数返回全部', () => {
+    expect(clipToNWords('hello world', 5)).toBe('hello world');
+  });
+
+  test('复合词算 1 个', () => {
+    expect(clipToNWords('well-known world', 1)).toBe('well-known');
+  });
+
+  test('空字符串返回空', () => {
+    expect(clipToNWords('', 2)).toBe('');
+  });
+
+  test('n < 1 返回空', () => {
+    expect(clipToNWords('hello world', 0)).toBe('');
+    expect(clipToNWords('hello world', -1)).toBe('');
+  });
+
+  test('撇号连接算 1 个', () => {
+    expect(clipToNWords("don't stop", 1)).toBe("don't");
+  });
+
+  test('遇句号停止', () => {
+    expect(clipToNWords('hello.world foo', 3)).toBe('hello');
+  });
+});
+
+// ==================== findSentenceOffsets ====================
+
+describe('findSentenceOffsets()', () => {
+  const text = 'Hello world. This is a test. How are you?';
+
+  test('从句中位置扩展到完整句子', () => {
+    const result = findSentenceOffsets(text, 17, 21); // "is a"
+    expect(result.start).toBe(13);
+    expect(result.end).toBe(28);
+    expect(text.slice(result.start, result.end)).toBe('This is a test.');
+  });
+
+  test('第一句从 0 开始', () => {
+    const result = findSentenceOffsets(text, 0, 5); // "Hello"
+    expect(result.start).toBe(0);
+    expect(result.end).toBe(12);
+    expect(text.slice(result.start, result.end)).toBe('Hello world.');
+  });
+
+  test('最后一句到末尾', () => {
+    const result = findSentenceOffsets(text, 29, 32); // "How"
+    expect(result.start).toBe(29);
+    expect(result.end).toBe(41);
+    expect(text.slice(result.start, result.end)).toBe('How are you?');
+  });
+
+  test('句首前一个非空白字符为标点', () => {
+    const result = findSentenceOffsets(text, 17, 21); // "is a" 的前一个非空白字符是 '.'
+    const sentence = text.slice(result.start, result.end);
+    expect(sentence).toBe('This is a test.');
+  });
+
+  test('句末最后一个非空字符为标点', () => {
+    const result = findSentenceOffsets(text, 0, 5); // "Hello"
+    const sentence = text.slice(result.start, result.end);
+    expect(sentence).toMatch(/[.!?]$/);
+  });
+
+  test('短文本（无句号）返回全文', () => {
+    const t = 'Hello world';
+    const result = findSentenceOffsets(t, 0, 5);
+    expect(result.start).toBe(0);
+    expect(result.end).toBe(11);
+  });
+
+  test('空选区返回相同偏移', () => {
+    const result = findSentenceOffsets(text, 5, 5);
+    expect(result).toEqual({ start: 5, end: 5 });
   });
 });
