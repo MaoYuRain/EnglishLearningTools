@@ -85,9 +85,11 @@ Local service layer that proxies AI requests and manages Anki & data.
 |-------|---------------|--------|
 | Controller | REST API 端点暴露 | ✅ `AiController` 已实现 |
 | Service | 业务逻辑：AI 调用、Anki 同步、词汇管理 | ✅ `AiService` 已实现 |
+| Client | DeepSeek API 客户端（独立 Bean，AOP 可拦截） | ✅ `DeepSeekClient` 已实现 |
+| AOP Aspect | 全链路日志切面（4 节点：入参→AI 请求→AI 响应→出参） | ✅ `AiLoggingAspect` 已实现 |
 | Repository | H2 数据库持久化（Spring Data JPA） | 🔲 待实现 |
 | DTO | API 请求/响应模型 | ✅ 已实现 |
-| Config | RestTemplate、CORS | ✅ 已实现 |
+| Config | RestTemplate、CORS、Logback | ✅ 已实现 |
 | Exception | 全局异常处理 | ✅ 已实现 |
 
 **Key APIs:**
@@ -240,7 +242,9 @@ EnglishLearningTools/
 │   │   │   │   │   └── ApiResponse.java
 │   │   │   │   ├── config/
 │   │   │   │   │   ├── RestTemplateConfig.java
-│   │   │   │   │   └── CorsConfig.java
+│   │   │   │   │   ├── CorsConfig.java
+│   │   │   │   │   ├── DeepSeekClient.java
+│   │   │   │   │   └── AiLoggingAspect.java
 │   │   │   │   └── exception/
 │   │   │   │       ├── GlobalExceptionHandler.java
 │   │   │   │       └── BusinessException.java
@@ -249,6 +253,7 @@ EnglishLearningTools/
 │   │   │       ├── application-local.yml            # 本地配置（Git ignored）
 │   │   │       ├── prompts/
 │   │   │       │   └── anki-v9.txt                  # 从项目根目录 prompts/ 复制
+│   │   │       ├── logback-spring.xml               # ✅ 日志配置
 │   │   │       └── schema.sql                       # 🔲 待实现
 │   │   └── test/
 │   │       └── java/com/englishlearning/
@@ -257,6 +262,8 @@ EnglishLearningTools/
 │   │           ├── dto/
 │   │           │   └── ApiResponseTest.java         # ✅ 单元测试
 │   │           └── service/
+│   │           ├── config/
+│   │           │   └── AiLoggingAspectTest.java        # ✅ AOP Bean 加载测试
 │   │               └── AiServiceTest.java           # ✅ Mock RestTemplate 单元测试
 │   └── data/                          # H2 database files (gitignored)
 │
