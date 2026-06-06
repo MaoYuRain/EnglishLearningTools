@@ -24,7 +24,7 @@
 - No build step required
 
 ## Architecture
-Three modules: (1) Chrome Extension — 网页文本标注、AI 查询、网页端 Anki 背诵; (2) Spring Boot Backend — AI API 代理、AnkiConnect 同步、词汇库管理; (3) Prompts — AI 提示词库 (V4-V9)，驱动 AI 英语教练行为。
+Three modules: (1) Chrome Extension — 网页文本标注、AI 查询（直连 DeepSeek API）、网页端 Anki 背诵; (2) Spring Boot Backend — AI API 代理（可选，main 分支维护）、AnkiConnect 同步、词汇库管理; (3) Prompts — AI 提示词库 (V4-V10)，驱动 AI 英语教练行为。
 Full details: `docs/Architecture.md`
 
 ---

@@ -4,9 +4,14 @@
 
 EnglishLearningTools 是一套个人英语学习辅助工具，核心目标是通过 **AI + Anki + 文本标注** 构建高效的英语阅读输入 → 标注分析 → Anki 卡片复习闭环。
 
-当前阶段专注 **Chrome Extension 开发**，配合 Spring Boot 后端服务，实现"在浏览器中阅读 → 标注 → AI 分析 → 自动导入 Anki"的全流程自动化。
+当前阶段专注 **Chrome Extension 开发**，扩展直接调用 DeepSeek API（无需后端），实现"在浏览器中阅读 → 标注 → AI 分析 → 自动导入 Anki"的全流程自动化。
 
 ---
+
+<div style="color:#888;font-size:13px;margin-top:4px;">
+  ⚠️ 此分支 (dev-extension-only) 采用纯扩展架构，无需后端。
+  <code>main</code> 分支保留 Spring Boot 后端供服务端代理场景使用。
+</div>
 
 ## System Architecture
 
@@ -23,32 +28,15 @@ EnglishLearningTools 是一套个人英语学习辅助工具，核心目标是�
 │  │       │              │                               │    │
 │  │  ┌────▼──────────────▼─────┐                         │    │
 │  │  │    Storage & State      │                         │    │
-│  │  │  (chrome.storage.local  │                         │    │
-│  │  │   / IndexedDB)         │                         │    │
+│  │  │  (chrome.storage.local) │                         │    │
 │  │  └────────────────────────┘                         │    │
-│  └──────────────────┬───────────────────────────────────┘    │
-│                     │ REST API (JSON)                        │
-│                     ▼                                        │
-│  ┌──────────────────────────────────────────────────────┐    │
-│  │           Spring Boot Backend (localhost)            │    │
-│  │                                                      │    │
-│  │  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │    │
-│  │  │ AI Proxy │  │   Anki   │  │ Vocabulary       │   │    │
-│  │  │ Controller│  │  Service │  │ Manager          │   │    │
-│  │  └────┬─────┘  └────┬─────┘  └────────┬─────────┘   │    │
-│  │       │              │                 │             │    │
-│  │  ┌────▼─────┐  ┌────▼─────┐  ┌────────▼─────────┐   │    │
-│  │  │ DeepSeek │  │AnkiConnect│  │  H2 Database     │   │    │
-│  │  │ API      │  │ Plugin    │  │  (词汇库/卡片记录) │   │    │
-│  │  └──────────┘  └────┬─────┘  └──────────────────┘   │    │
-│  └──────────────────────┼──────────────────────────────┘    │
-│                         │                                    │
-└─────────────────────────┼────────────────────────────────────┘
-                          │
-              ┌───────────▼───────────┐
-              │    Anki Desktop       │
-              │   (AnkiConnect)       │
-              └───────────────────────┘
+│  └──────────────────────┬───────────────────────────────┘    │
+│                         │ HTTP (localhost:8765)               │
+│  ┌──────────────────────┴───────────────────────────────┐    │
+│  │              Anki Desktop (AnkiConnect)               │    │
+│  └──────────────────────────────────────────────────────┘    │
+└──────────────────────────────────────────────────────────────┘
+```
 ```
 
 ---
@@ -64,7 +52,7 @@ The front-facing tool that lives in the browser.
 | Content Script | 注入页面，处理文本选择、标注交互 | Vanilla JS, DOM API |
 | Popup UI | 扩展图标弹出面板（快速操作入口） | HTML5, CSS3 |
 | Annotation Manager | 管理标注的增删改查，自动同步 | IndexedDB, chrome.storage |
-| AI Query | 选中文本 → 发送后端 → 展示结果 | Fetch API, REST |
+| AI Query | 选中文本 → 直连 DeepSeek API → 展示结果 | Fetch API, DeepSeek API |
 | Anki Reviewer | 网页端浏览/背诵 Anki 卡片 | Vanilla JS |
 
 **Key Files:**
@@ -75,11 +63,13 @@ The front-facing tool that lives in the browser.
 - `extension/lib/content-dom.js` — DOM Range 工具函数（从 content.js 提取，供测试引用）
 - `extension/lib/annotator.js` — 标注数据模型 & 核心工具函数
 - `extension/lib/storage.js` — chrome.storage 封装
-- `extension/tests/` — Jest 单元测试（8 个测试文件，214 个测试用例）
+- `extension/tests/` — Jest 单元测试（10 个测试文件，261 个测试用例）
 
-### 2. Spring Boot Backend (`backend/`)
+### 2. Spring Boot Backend (`backend/`) — Optional
 
 Local service layer that proxies AI requests and manages Anki & data.
+> 此分支 (`dev-extension-only`) 不依赖后端，扩展直连 DeepSeek。
+> 后端模块在 `main` 分支维护，用于需要服务端代理/持久化的场景。
 
 | Layer | Responsibility | Status |
 |-------|---------------|--------|
@@ -139,7 +129,7 @@ AI 提示词库，驱动 AI 英语教练行为。
   → 静默标注 → 高亮 + 持久化
 
   [后续流程 — 待实现]
-  → 点击"AI 分析" → 后端代理调用 DeepSeek API（复用 V9 Prompt）
+  → 点击"AI 分析" → 扩展直连 DeepSeek API（复用 V10 Prompt）
   → AI 返回语块分析 + Anki 卡片数据
   → 用户确认 → 自动通过 AnkiConnect 导入 Anki
   → 在扩展的 Anki Reviewer 中复习
@@ -163,10 +153,13 @@ AI 提示词库，驱动 AI 英语教练行为。
 | Factor | Decision |
 |--------|----------|
 | 熟悉度 | 用户专精 Java/Spring，开发效率最高 |
-| AI API 代理 | 保护 DeepSeek API Key 不暴露在浏览器扩展中 |
-| AnkiConnect | 本地 REST 调用，Spring 的 RestTemplate/WebClient 便捷 |
-| 数据持久化 | JPA + H2 零配置，适合个人工具 |
+| API Key 保护 | 扩展直连 DeepSeek（`dev-extension-only`）；后端代理（`main`）两种方案并存 |
+| AnkiConnect | 扩展通过 background.js 代理请求 AnkiConnect，不依赖后端 |
+| 数据持久化 | JPA + H2 零配置，适合需要服务端持久化的场景 |
 | 可扩展性 | 后期可无缝升级到 MySQL/PostgreSQL |
+
+> 当前分支 (`dev-extension-only`) 扩展直连 DeepSeek，API Key 存储在 chrome.storage.sync。
+> `main` 分支仍保留后端代理方案，API Key 存储在后端配置中。
 
 ### Why H2 (not MySQL/PostgreSQL)
 | Factor | Decision |
@@ -211,7 +204,7 @@ EnglishLearningTools/
 │   │   ├── annotator.js               # Annotation logic / data model
 │   │   ├── content-dom.js             # DOM Range / highlight utilities (extracted for testing)
 │   │   ├── storage.js                 # IndexedDB wrapper
-│   │   ├── api.js                     # Backend API client
+│   │   ├── api.js                     # DeepSeek API 客户端（直连）
 │   │   └── anki-reviewer.js           # Anki card reviewer
 │   ├── icons/                         # Extension icons
 │   └── styles/                        # Shared styles
