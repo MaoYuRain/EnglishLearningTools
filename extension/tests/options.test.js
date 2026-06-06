@@ -44,14 +44,6 @@ function setupOptionsDOM() {
           <label class="label" for="apiKey">DeepSeek API Key</label>
           <input type="password" id="apiKey" class="input">
         </div>
-        <div class="form-group">
-          <label class="label" for="apiEndpoint">API 端点</label>
-          <input type="url" id="apiEndpoint" class="input" value="https://api.deepseek.com/v1/chat/completions">
-        </div>
-        <div class="form-group">
-          <label class="label" for="modelName">模型</label>
-          <input type="text" id="modelName" class="input" value="deepseek-chat">
-        </div>
       </section>
       <section class="card">
         <h2 class="card-title">🃏 Anki 配置</h2>
@@ -67,10 +59,10 @@ function setupOptionsDOM() {
         <span id="ankiStatus" class="status"></span>
       </section>
       <section class="card">
-        <h2 class="card-title">📋 通用</h2>
+        <h2 class="card-title">👤 用户画像 (User Profile)</h2>
         <div class="form-group">
-          <label class="label" for="aiPrompt">AI 分析 Prompt</label>
-          <textarea id="aiPrompt" class="textarea" rows="6"></textarea>
+          <label class="label" for="userProfile">用户画像配置</label>
+          <textarea id="userProfile" class="textarea" rows="4"></textarea>
         </div>
       </section>
       <div class="actions">
@@ -116,11 +108,9 @@ describe('options.js — 设置读写', () => {
   test('页面加载时从 storage 读取设置并填充表单', async () => {
     mockStorageGetWithPromise({
       apiKey: 'sk-test-123',
-      apiEndpoint: 'https://custom.api.com/v1',
-      modelName: 'gpt-4',
       ankiUrl: 'http://192.168.1.100:8765',
       defaultDeck: 'English::Custom',
-      aiPrompt: 'You are a helpful tutor.',
+      userProfile: '- 身份：测试用户\n- 目标：测试\n- 偏好：测试',
     });
 
     setupOptionsDOM();
@@ -129,11 +119,9 @@ describe('options.js — 设置读写', () => {
     await flushMicrotasks();
 
     expect(document.getElementById('apiKey').value).toBe('sk-test-123');
-    expect(document.getElementById('apiEndpoint').value).toBe('https://custom.api.com/v1');
-    expect(document.getElementById('modelName').value).toBe('gpt-4');
     expect(document.getElementById('ankiUrl').value).toBe('http://192.168.1.100:8765');
     expect(document.getElementById('defaultDeck').value).toBe('English::Custom');
-    expect(document.getElementById('aiPrompt').value).toBe('You are a helpful tutor.');
+    expect(document.getElementById('userProfile').value).toBe('- 身份：测试用户\n- 目标：测试\n- 偏好：测试');
   });
 
   test('storage 无数据时使用默认值填充', async () => {
@@ -143,14 +131,12 @@ describe('options.js — 设置读写', () => {
     await flushMicrotasks();
 
     expect(document.getElementById('apiKey').value).toBe('');
-    expect(document.getElementById('apiEndpoint').value).toBe('https://api.deepseek.com/v1/chat/completions');
-    expect(document.getElementById('modelName').value).toBe('deepseek-chat');
     expect(document.getElementById('ankiUrl').value).toBe('http://localhost:8765');
     // defaultDeck 默认值 "English::Reading" → 输入框 value 为 ''（DOM 未设 value 属性）
     // options.js 的 loadSettings 中 el.value = value 会将 'English::Reading' 赋给 input
     // 但 input 的 HTML value 属性未设，所以 JavaScript 中 el.value 设置后会反映
     expect(document.getElementById('defaultDeck').value).toBe('English::Reading');
-    expect(document.getElementById('aiPrompt').value).toBe('');
+    expect(document.getElementById('userProfile').value).toBe('- 身份：Java 后端开发（2年经验），英国 Durham 大学研究生\n- 目标：进入伦敦金融 / Payment / Fintech 行业\n- 偏好：macOS (M4 Air), 技术学习, 高效率系统化学习');
   });
 
   test('保存按钮将表单数据写入 storage', async () => {

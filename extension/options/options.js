@@ -5,10 +5,10 @@
 const DEFAULTS = {
   apiKey: '',
   apiEndpoint: 'https://api.deepseek.com/v1/chat/completions',
-  modelName: 'deepseek-chat',
+  modelName: 'deepseek-v4-flash',
   ankiUrl: 'http://localhost:8765',
   defaultDeck: 'English::Reading',
-  aiPrompt: '',
+  userProfile: '- 身份：Java 后端开发（2年经验），英国 Durham 大学研究生\n- 目标：进入伦敦金融 / Payment / Fintech 行业\n- 偏好：macOS (M4 Air), 技术学习, 高效率系统化学习',
 };
 
 document.addEventListener('DOMContentLoaded', async () => {

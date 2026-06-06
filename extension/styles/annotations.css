@@ -631,3 +631,117 @@
 @keyframes aiSpinner {
   to { transform: rotate(360deg); }
 }
+
+/* ===== 分析状态浮窗（工具栏上方） ===== */
+#__elt_analysis_status {
+  position: fixed;
+  bottom: 76px;
+  right: 20px;
+  z-index: 2147483646;
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  max-width: 320px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  transform: translateY(10px);
+  opacity: 0;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+  pointer-events: none;
+}
+#__elt_analysis_status.show {
+  display: flex;
+  transform: translateY(0);
+  opacity: 1;
+}
+#__elt_analysis_status .status-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: statusSpin 0.6s linear infinite;
+  flex-shrink: 0;
+}
+#__elt_analysis_status .status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes statusSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ===== 批量分析进度面板 ===== */
+.batch-progress-panel {
+  background: #fff;
+  border-radius: 12px;
+  width: 400px;
+  max-width: 90vw;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+  font-family: sans-serif;
+  overflow: hidden;
+}
+.batch-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eee;
+}
+.batch-progress-list {
+  padding: 8px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+.batch-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  font-size: 13px;
+  color: #444;
+  transition: background 0.15s;
+}
+.batch-item:hover {
+  background: #f8f9ff;
+}
+.batch-item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.batch-item-status {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.batch-item-pending {
+  background: #ddd;
+}
+.batch-item-analyzing {
+  background: #f0ad4e;
+  animation: batchPulse 0.8s ease-in-out infinite;
+}
+.batch-item-done {
+  background: #27ae60;
+}
+.batch-item-error {
+  background: #e74c3c;
+}
+
+@keyframes batchPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

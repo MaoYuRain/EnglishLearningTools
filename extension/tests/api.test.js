@@ -1,7 +1,5 @@
 /**
- * api.js 测试
- *
- * 覆盖 callAiAnalyze 全部分支：成功、网络错误、超时、HTTP 异常、业务错误码
+ * api.js 测试 — 直连 DeepSeek API 模式
  *
  * @jest-environment jsdom
  */
@@ -11,21 +9,30 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// 加载 api.js（非 ESM，使用 IIFE 设置 window.ELT_API）
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiJsCode = fs.readFileSync(path.resolve(__dirname, '../lib/api.js'), 'utf-8');
 
 beforeAll(() => {
-  // 模拟 chrome.storage.sync（api.js 内部使用）
   global.chrome = {
     storage: {
       sync: {
-        _data: {},
+        _data: {
+          apiKey: 'sk-test-key',
+          apiEndpoint: 'https://api.deepseek.com/v1/chat/completions',
+          modelName: 'deepseek-chat',
+          userProfile: '- 身份：测试用户\n- 目标：测试\n- 偏好：测试',
+        },
         get(keys, cb) {
           if (keys === null) {
             cb({ ...this._data });
           } else if (typeof keys === 'string') {
             cb({ [keys]: this._data[keys] });
+          } else if (Array.isArray(keys)) {
+            const result = {};
+            for (const k of keys) {
+              if (k in this._data) result[k] = this._data[k];
+            }
+            cb(result);
           } else {
             cb({});
           }
@@ -38,17 +45,16 @@ beforeAll(() => {
     },
   };
 
-  // jsdom 环境没有 fetch，手动设置
   global.fetch = undefined;
-
-  // 执行 api.js 代码（设置 window.ELT_API）
-  const code = apiJsCode.replace('"use strict";', '"use strict";');
-  eval(code);
+  eval(apiJsCode);
 });
 
 beforeEach(() => {
   if (chrome?.storage?.sync?._data) {
-    chrome.storage.sync._data = {};
+    chrome.storage.sync._data.apiKey = 'sk-test-key';
+    chrome.storage.sync._data.apiEndpoint = 'https://api.deepseek.com/v1/chat/completions';
+    chrome.storage.sync._data.modelName = 'deepseek-chat';
+    chrome.storage.sync._data.userProfile = '- 身份：测试用户\n- 目标：测试\n- 偏好：测试';
   }
   if (global.fetch) {
     jest.restoreAllMocks();
@@ -57,19 +63,28 @@ beforeEach(() => {
 });
 
 describe('ELT_API.callAiAnalyze', () => {
-  const validResponse = {
-    code: 200,
-    message: 'success',
-    data: {
-      analysis: '# Step 1 — Chunk Extraction\n\n**hello** → greeting\n\n# Step 2 — Explanation\n\nHello is a greeting.',
-    },
+  const deepseekResponse = {
+    id: 'chatcmpl-xxx',
+    object: 'chat.completion',
+    created: 1700000000,
+    model: 'deepseek-chat',
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: '# Step 1 — Chunk Extraction\n\n**hello** → greeting\n\n# Step 2 — Explanation\n\nHello is a greeting.',
+        },
+        finish_reason: 'stop',
+      },
+    ],
   };
 
-  test('成功调用并返回 analysis 文本', async () => {
+  test('成功调用并返回 choices[0].message.content', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: () => Promise.resolve(validResponse),
+      json: () => Promise.resolve(deepseekResponse),
     });
 
     const result = await window.ELT_API.callAiAnalyze({
@@ -78,29 +93,37 @@ describe('ELT_API.callAiAnalyze', () => {
       toBeExplainedSentence: '',
     });
 
-    expect(result).toBe(validResponse.data.analysis);
+    expect(result).toBe(deepseekResponse.choices[0].message.content);
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, opts] = global.fetch.mock.calls[0];
-    expect(url).toBe('http://localhost:8080/api/ai/analyze');
+    expect(url).toBe('https://api.deepseek.com/v1/chat/completions');
     expect(opts.method).toBe('POST');
     expect(opts.headers['Content-Type']).toBe('application/json');
-    expect(JSON.parse(opts.body)).toEqual({
-      context: 'Hello world.',
-      toBeExplainedList: ['hello'],
-      toBeExplainedSentence: '',
+    expect(opts.headers['Authorization']).toBe('Bearer sk-test-key');
+
+    const body = JSON.parse(opts.body);
+    expect(body.model).toBe('deepseek-chat');
+    expect(body.temperature).toBe(0.3);
+    expect(body.max_tokens).toBe(8192);
+    expect(body.messages[0].role).toBe('system');
+    expect(body.messages[0].content).toContain('程序员的私人英语教练');
+    expect(body.messages[1]).toEqual({
+      role: 'user',
+      content: 'Hello world.\n\n需要解释的词汇：hello',
     });
   });
 
-  test('使用 chrome.storage.sync 中的自定义 backendUrl', async () => {
-    chrome.storage.sync._data.backendUrl = 'http://192.168.1.100:8080';
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true, status: 200,
-      json: () => Promise.resolve(validResponse),
-    });
+  test('未配置 API Key 时抛出 ApiError(type=auth)', async () => {
+    chrome.storage.sync._data.apiKey = '';
 
-    await window.ELT_API.callAiAnalyze({ context: 'test' });
-    const [url] = global.fetch.mock.calls[0];
-    expect(url).toBe('http://192.168.1.100:8080/api/ai/analyze');
+    try {
+      await window.ELT_API.callAiAnalyze({ context: 'test' });
+      expect('不应该到达这里').toBe('');
+    } catch (err) {
+      expect(err.name).toBe('ApiError');
+      expect(err.type).toBe('auth');
+      expect(err.message).toContain('请先');
+    }
   });
 
   test('网络错误时抛出 ApiError(type=network)', async () => {
@@ -112,7 +135,6 @@ describe('ELT_API.callAiAnalyze', () => {
     } catch (err) {
       expect(err.name).toBe('ApiError');
       expect(err.type).toBe('network');
-      expect(err.message).toContain('无法连接到后端服务');
       expect(err.httpStatus).toBe(0);
     }
   });
@@ -132,11 +154,11 @@ describe('ELT_API.callAiAnalyze', () => {
     }
   });
 
-  test('HTTP 500 时抛出 ApiError(type=biz)', async () => {
+  test('HTTP 401 时抛出 ApiError(type=auth)', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,
-      status: 500,
-      json: () => Promise.resolve({ code: 500, message: 'Internal server error', data: null }),
+      status: 401,
+      json: () => Promise.resolve({ error: { message: 'Invalid API Key', code: 'invalid_key' } }),
     });
 
     try {
@@ -144,17 +166,53 @@ describe('ELT_API.callAiAnalyze', () => {
       expect('不应该到达这里').toBe('');
     } catch (err) {
       expect(err.name).toBe('ApiError');
-      expect(err.type).toBe('biz');
-      expect(err.httpStatus).toBe(500);
-      expect(err.message).toContain('Internal server error');
+      expect(err.type).toBe('auth');
+      expect(err.httpStatus).toBe(401);
+      expect(err.message).toContain('API Key 无效');
     }
   });
 
-  test('业务错误码 400 时抛出 ApiError', async () => {
+  test('HTTP 429 时抛出 ApiError(type=api)', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: () => Promise.resolve({ error: { message: 'Rate limit exceeded', code: 'rate_limit' } }),
+    });
+
+    try {
+      await window.ELT_API.callAiAnalyze({ context: 'test' });
+      expect('不应该到达这里').toBe('');
+    } catch (err) {
+      expect(err.name).toBe('ApiError');
+      expect(err.type).toBe('api');
+      expect(err.httpStatus).toBe(429);
+      expect(err.message).toContain('请求过于频繁');
+    }
+  });
+
+  test('DeepSeek API 返回 error 字段时抛出 ApiError', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: () => Promise.resolve({ error: { message: 'Bad request', code: 'invalid_request' } }),
+    });
+
+    try {
+      await window.ELT_API.callAiAnalyze({ context: 'test' });
+      expect('不应该到达这里').toBe('');
+    } catch (err) {
+      expect(err.name).toBe('ApiError');
+      expect(err.type).toBe('api');
+      expect(err.httpStatus).toBe(400);
+      expect(err.message).toContain('DeepSeek API 错误');
+    }
+  });
+
+  test('缺少 choices 字段时抛出 ApiError', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ code: 400, message: '参数错误', data: null }),
+      json: () => Promise.resolve({ id: 'xxx', choices: [] }),
     });
 
     try {
@@ -162,13 +220,12 @@ describe('ELT_API.callAiAnalyze', () => {
       expect('不应该到达这里').toBe('');
     } catch (err) {
       expect(err.name).toBe('ApiError');
-      expect(err.type).toBe('biz');
-      expect(err.bizCode).toBe(400);
-      expect(err.message).toBe('参数错误');
+      expect(err.type).toBe('api');
+      expect(err.message).toContain('缺少 choices');
     }
   });
 
-  test('非 JSON 响应时抛出 ApiError', async () => {
+  test('非 JSON 响应时抛出 ApiError(type=http)', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,
       status: 502,
@@ -186,51 +243,38 @@ describe('ELT_API.callAiAnalyze', () => {
     }
   });
 
-  test('缺少 data.analysis 时抛出 ApiError', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ code: 200, message: 'success', data: {} }),
-    });
-
-    try {
-      await window.ELT_API.callAiAnalyze({ context: 'test' });
-      expect('不应该到达这里').toBe('');
-    } catch (err) {
-      expect(err.name).toBe('ApiError');
-      expect(err.message).toContain('异常数据格式');
-    }
-  });
-
   test('不传参数时使用默认空值', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true, status: 200,
-      json: () => Promise.resolve(validResponse),
+      json: () => Promise.resolve(deepseekResponse),
     });
 
     await window.ELT_API.callAiAnalyze();
     const [, opts] = global.fetch.mock.calls[0];
-    expect(JSON.parse(opts.body)).toEqual({
-      context: '',
-      toBeExplainedList: [],
-      toBeExplainedSentence: '',
-    });
+    const body = JSON.parse(opts.body);
+    expect(body.messages[1].content).toBe('');
   });
 
-  test('末尾带斜杠的 URL 正确处理', async () => {
-    chrome.storage.sync._data.backendUrl = 'http://localhost:8080/';
+  test('含长难句时 user message 正确组装', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true, status: 200,
-      json: () => Promise.resolve(validResponse),
+      json: () => Promise.resolve(deepseekResponse),
     });
 
-    await window.ELT_API.callAiAnalyze({ context: 'test' });
-    const [url] = global.fetch.mock.calls[0];
-    expect(url).toBe('http://localhost:8080/api/ai/analyze');
+    await window.ELT_API.callAiAnalyze({
+      context: 'The quick brown fox jumps over the lazy dog.',
+      toBeExplainedList: ['quick', 'lazy'],
+      toBeExplainedSentence: 'The quick brown fox jumps over the lazy dog.',
+    });
+    const [, opts] = global.fetch.mock.calls[0];
+    const body = JSON.parse(opts.body);
+    expect(body.messages[1].content).toBe(
+      'The quick brown fox jumps over the lazy dog.\n\n需要解释的词汇：quick, lazy\n\n长难句：The quick brown fox jumps over the lazy dog.'
+    );
   });
 
   test('ApiError 正确继承 Error', () => {
-    const err = new window.ELT_API.ApiError('test', 0, null, 'network');
+    const err = new window.ELT_API.ApiError('test', 0, 'network');
     expect(err).toBeInstanceOf(Error);
     expect(err.stack).toBeDefined();
   });

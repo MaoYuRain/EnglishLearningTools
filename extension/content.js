@@ -9,6 +9,8 @@
 // ===== 状态 =====
 let enabled = true;
 let _dblClickFlag = false; // 双击标记，防止 mouseup 重复标注
+const _analysisState = new Map(); // annId -> { status: 'analyzing'|'done'|'error', result?, error? }
+let _toastTimer = null;
 
 // ===== 字符分类工具（与 annotator.js 保持一致，供 DOM 操作使用）=====
 
@@ -520,10 +522,21 @@ function createAiButton() {
     scheduleHideAiButton();
   });
 
-  // 点击 → AI 分析（实际逻辑在 handleAiAnalysis 中）
+  // 点击 → AI 分析（根据分析状态决定行为）
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (_currentAnnEl) {
+    if (!_currentAnnEl) return;
+    const annId = _currentAnnEl.dataset.annId;
+    const state = annId ? _analysisState.get(annId) : null;
+    if (state?.status === 'done' && state.result) {
+      // 已有缓存 → 直接展示结果
+      closeAiResultModal();
+      showCachedResultModal(state.result, _currentAnnEl);
+    } else if (state?.status === 'analyzing') {
+      // 分析中 → 不做操作
+      return;
+    } else {
+      // 未分析 / 失败 → 开始分析
       handleAiAnalysis(_currentAnnEl);
     }
   });
@@ -547,9 +560,28 @@ function showAiButton(spanEl) {
   // 定位：标注下方居中
   btn.style.left = `${Math.max(0, rect.left + rect.width / 2 - 32)}px`;
   btn.style.top = `${rect.bottom + 4}px`;
-  btn.className = 'ai-btn';
-  btn.textContent = 'AI 分析';
   btn.style.display = 'block';
+
+  // 根据分析状态显示不同文案
+  const annId = spanEl.dataset.annId;
+  const state = annId ? _analysisState.get(annId) : null;
+  if (state?.status === 'analyzing') {
+    btn.textContent = '分析中...';
+    btn.style.pointerEvents = 'none';
+    btn.style.opacity = '0.7';
+  } else if (state?.status === 'done') {
+    btn.textContent = '✅ 查看结果';
+    btn.style.pointerEvents = '';
+    btn.style.opacity = '';
+  } else if (state?.status === 'error') {
+    btn.textContent = '🔄 重新分析';
+    btn.style.pointerEvents = '';
+    btn.style.opacity = '';
+  } else {
+    btn.textContent = 'AI 分析';
+    btn.style.pointerEvents = '';
+    btn.style.opacity = '';
+  }
 }
 
 /**
@@ -597,40 +629,55 @@ function saveAiResultToStorage(annId, analysis) {
 }
 
 /**
- * 处理 AI 分析：收集上下文 → 调用后端 API → 渲染结果弹窗
+ * AI 分析入口：异步分析 + 状态追踪 + Toast 通知 + 自动弹窗
  * @param {HTMLElement} spanEl 标注 <span> 元素
  */
-function handleAiAnalysis(spanEl) {
+async function handleAiAnalysis(spanEl) {
+  const annId = spanEl.dataset.annId;
+
+  // 检查是否已在分析中
+  const state = annId ? _analysisState.get(annId) : null;
+  if (state?.status === 'analyzing') return;
+
+  // 标记为分析中
+  if (annId) _analysisState.set(annId, { status: 'analyzing' });
+
   const type = spanEl.className.replace('ann-', '');
   const ctx = collectAnnotationContext(spanEl);
 
-  // 1. 按钮进入 loading 状态
   setAiButtonLoading(true);
 
-  // 2. 组装 API 请求参数
   const apiParams = {
     context: ctx.sentenceText,
     toBeExplainedList: ctx.annotations,
     toBeExplainedSentence: type === 'sentence' ? ctx.sentenceText : '',
   };
 
-  // 3. 调用后端 API
-  ELT_API.callAiAnalyze(apiParams)
-    .then((analysis) => {
-      // 成功 → 保存结果到 storage
-      saveAiResultToStorage(spanEl.dataset.annId, analysis);
-      // 隐藏按钮，渲染弹窗
-      hideAiButton();
-      showAiResultModal(analysis, spanEl);
-    })
-    .catch((err) => {
-      // 失败 → 显示错误提示
-      const msg = err.message || 'AI 分析请求失败';
-      showButtonFeedback('✗ ' + msg, 'failed');
-    })
-    .finally(() => {
-      setAiButtonLoading(false);
-    });
+  try {
+    // 显示"分析中"浮窗（工具栏上方）
+    showAnalysisStatus(spanEl.textContent.trim());
+
+    const analysis = await ELT_API.callAiAnalyze(apiParams);
+    saveAiResultToStorage(annId, analysis);
+
+    if (annId) _analysisState.set(annId, { status: 'done', result: analysis });
+
+    // 隐藏按钮
+    hideAiButton();
+
+    // 更新浮窗为完成状态
+    completeAnalysisStatus('AI 分析完成', 'success');
+
+    // 自动弹出分析结果弹窗
+    showAiResultModal(analysis, spanEl);
+  } catch (err) {
+    const msg = err.message || 'AI 分析请求失败';
+    if (annId) _analysisState.set(annId, { status: 'error', error: msg });
+    showButtonFeedback('✗ ' + msg, 'failed');
+    completeAnalysisStatus(msg, 'error');
+  } finally {
+    setAiButtonLoading(false);
+  }
 }
 
 /**
@@ -1201,10 +1248,66 @@ function showButtonFeedback(label, state) {
   }, 1500);
 }
 
+// ===== 分析状态浮窗（工具栏上方） =====
+
+/**
+ * 显示分析中状态浮窗
+ * @param {string} label 标注文本（如 "word1"）
+ */
+function showAnalysisStatus(label) {
+  let el = document.getElementById('__elt_analysis_status');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = '__elt_analysis_status';
+    document.documentElement.appendChild(el);
+  }
+
+  el.style.background = '#5b6abf';
+  el.innerHTML = '<span class="status-label">🔍 ' + escapeHtml(label) + ' 分析中</span><span class="status-spinner"></span>';
+
+  el.style.display = 'flex';
+  void el.offsetWidth;
+  el.classList.add('show');
+}
+
+/**
+ * 更新状态浮窗为完成/失败，然后自动消失
+ * @param {string} message 完成消息
+ * @param {'success'|'error'} type
+ */
+function completeAnalysisStatus(message, type) {
+  clearTimeout(_toastTimer);
+  let el = document.getElementById('__elt_analysis_status');
+  if (!el) return;
+
+  const icon = type === 'success' ? '✅' : '❌';
+  const bgColor = type === 'success' ? '#27ae60' : '#e74c3c';
+
+  el.style.background = bgColor;
+  el.innerHTML = '<span class="status-label">' + icon + ' ' + escapeHtml(message) + '</span>';
+
+  _toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => { el.style.display = 'none'; }, 250);
+  }, 3000);
+}
+
+/**
+ * 隐藏状态浮窗（立即）
+ */
+function hideAnalysisStatus() {
+  clearTimeout(_toastTimer);
+  const el = document.getElementById('__elt_analysis_status');
+  if (el) {
+    el.classList.remove('show');
+    el.style.display = 'none';
+  }
+}
+
 // ===== 标注 Hover 事件处理 =====
 
 /**
- * 鼠标进入标注元素 → 显示 AI 分析按钮
+ * 鼠标进入标注元素 → 显示 AI 分析按钮（根据分析状态显示不同文案）
  * 使用捕获阶段事件代理（mouseenter 不冒泡，需捕获）
  */
 function onAnnotationEnter(e) {
@@ -1336,15 +1439,16 @@ async function batchAnalyzeAll() {
   }
   _toolbarBtn.disabled = true;
   _toolbarBtn.textContent = '分析中...';
-  showBatchProgress(0, groups.length);
+  showBatchProgress(groups);
   const CONCURRENCY = 5;
-  const queue = [...groups];
+  const queue = groups.map((g, i) => ({ group: g, index: i }));
   const inFlight = new Set();
   let completed = 0;
   const errors = [];
   while (queue.length > 0 || inFlight.size > 0) {
     while (inFlight.size < CONCURRENCY && queue.length > 0) {
-      const group = queue.shift();
+      const { group, index } = queue.shift();
+      updateBatchItemStatus(index, 'analyzing');
       const apiParams = {
         context: group.sentenceText,
         toBeExplainedList: group.toBeExplainedList,
@@ -1354,15 +1458,18 @@ async function batchAnalyzeAll() {
         ELT_API.callAiAnalyze(apiParams)
           .then((analysis) => {
             group.annotationIds.forEach((annId) => saveAiResultToStorage(annId, analysis));
+            updateBatchItemStatus(index, 'done');
           })
           .catch((err) => {
             if (retries > 0) return callWithRetry(0);
+            updateBatchItemStatus(index, 'error');
             errors.push({ sentence: group.sentenceText.slice(0, 50), error: err.message || '分析失败' });
           });
       const promise = callWithRetry().finally(() => {
         inFlight.delete(promise);
         completed++;
-        showBatchProgress(completed, groups.length);
+        const counter = document.getElementById('__elt_batch_counter');
+        if (counter) counter.textContent = `${completed}/${groups.length}`;
         _toolbarBtn.textContent = `分析中 ${completed}/${groups.length}`;
       });
       inFlight.add(promise);
@@ -1374,25 +1481,43 @@ async function batchAnalyzeAll() {
   _toolbarBtn.textContent = '🔍 一键分析全部';
   _batchRunning = false;
   if (errors.length === 0) {
-    showBatchToast(`✅ AI 分析完成！共分析 ${groups.length} 个句子`, 'success');
+    completeAnalysisStatus('批量分析完成！共分析 ' + groups.length + ' 个句子', 'success');
   } else {
     showBatchErrorModal(groups.length - errors.length, groups.length, errors);
   }
 }
 
-function showBatchProgress(current, total) {
+function showBatchProgress(groups) {
   let el = document.getElementById('__elt_batch_overlay');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = '__elt_batch_overlay';
-    el.innerHTML = '<div style="background:#fff;border-radius:12px;padding:32px 40px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,0.18);font-family:sans-serif;"><div class="ai-spinner"></div><p style="margin:12px 0 0;color:#555;font-size:14px;">正在批量分析标注...</p><div style="margin:12px auto 0;width:200px;height:6px;background:#eee;border-radius:3px;overflow:hidden;"><div id="__elt_batch_progress_bar" style="height:100%;width:0%;background:#5b6abf;border-radius:3px;transition:width 0.3s;"></div></div><p id="__elt_batch_progress_detail" style="margin:4px 0 0;color:#999;font-size:12px;">0 / 0</p></div>';
-    el.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.3);z-index:2147483647;display:flex;align-items:center;justify-content:center;';
-    document.documentElement.appendChild(el);
-  }
-  const d = el.querySelector('#__elt_batch_progress_detail');
-  const b = el.querySelector('#__elt_batch_progress_bar');
-  if (d) d.textContent = `${current} / ${total}`;
-  if (b) b.style.width = `${total > 0 ? (current / total) * 100 : 0}%`;
+  if (el) el.remove();
+  el = document.createElement('div');
+  el.id = '__elt_batch_overlay';
+
+  const listHtml = groups.map((g, i) =>
+    `<div class="batch-item" id="__elt_batch_item_${i}">
+      <span class="batch-item-status batch-item-pending"></span>
+      <span class="batch-item-text">${escapeHtml(g.sentenceText.slice(0, 60))}</span>
+    </div>`
+  ).join('');
+
+  el.innerHTML = `<div class="batch-progress-panel">
+    <div class="batch-progress-header">
+      <span style="font-weight:600;font-size:15px;">📊 批量分析</span>
+      <span id="__elt_batch_counter" style="font-size:13px;color:#888;">0/${groups.length}</span>
+    </div>
+    <div class="batch-progress-list">${listHtml}</div>
+  </div>`;
+
+  el.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.25);z-index:2147483647;display:flex;align-items:center;justify-content:center;';
+  document.documentElement.appendChild(el);
+}
+
+function updateBatchItemStatus(index, status) {
+  const item = document.getElementById('__elt_batch_item_' + index);
+  if (!item) return;
+  const dot = item.querySelector('.batch-item-status');
+  if (!dot) return;
+  dot.className = 'batch-item-status batch-item-' + status;
 }
 
 function removeBatchProgress() {
