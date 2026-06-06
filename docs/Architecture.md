@@ -51,19 +51,75 @@ The front-facing tool that lives in the browser.
 |-----------|---------------|------------|
 | Content Script | 注入页面，处理文本选择、标注交互 | Vanilla JS, DOM API |
 | Popup UI | 扩展图标弹出面板（快速操作入口） | HTML5, CSS3 |
+| Settings Page | API Key 配置、用户场景选择、Anki 连接测试 | HTML5, CSS3 |
+| Questionnaire | 引导式画像问卷（身份→目标→兴趣→确认），含 AI 分析 | HTML5, CSS3 |
+| Onboarding | 首次安装自动弹出问卷，引导用户完成画像配置 | Service Worker |
 | Annotation Manager | 管理标注的增删改查，自动同步 | IndexedDB, chrome.storage |
 | AI Query | 选中文本 → 直连 DeepSeek API → 展示结果 | Fetch API, DeepSeek API |
+| Profile Analyzer | 问卷回答 → AI 分析 → 输出结构化用户画像 | Fetch API, DeepSeek API |
+| Prompt Assembler | 根据用户场景动态组装 system prompt | Scene packs + Output specs |
 | Anki Reviewer | 网页端浏览/背诵 Anki 卡片 | Vanilla JS |
 
 **Key Files:**
 - `extension/manifest.json` — Manifest V3 配置文件
 - `extension/content.js` — 页面注入主脚本
 - `extension/popup.html/css/js` — 弹出面板
-- `extension/options.html/css/js` — 设置页面
-- `extension/lib/content-dom.js` — DOM Range 工具函数（从 content.js 提取，供测试引用）
+- `extension/options.html/css/js` — 设置页面（场景选择 + API 配置）
+- `extension/questionnaire/index.html` — 画像问卷页面（3 步 wizard + 摘要确认）
+- `extension/background.js` — Service Worker：右键菜单、消息路由、首次安装 onboarding
+- `extension/lib/api.js` — DeepSeek API 客户端、动态 Prompt 组装、画像 AI 分析
+- `extension/lib/content-dom.js` — DOM Range 工具函数
 - `extension/lib/annotator.js` — 标注数据模型 & 核心工具函数
 - `extension/lib/storage.js` — chrome.storage 封装
-- `extension/tests/` — Jest 单元测试（10 个测试文件，261 个测试用例）
+- `extension/icons/` — 扩展图标（16/48/128 PNG，书本 + EN 设计）
+- `extension/tests/` — Jest 单元测试（10 个测试文件，249 个测试用例）
+
+### 1b. Scene Packs (`scenes/`)
+
+JSON 文件定义用户场景的默认画像和输出规范映射：
+
+| File | Scene | Output Spec | 例句字段 |
+|------|-------|-------------|---------|
+| `base.json` | 基础版（零配置默认） | base | 🖋️ 例句 |
+| `student.json` | 学生版 | student | 📚 Study + 🏠 Life |
+| `professional.json` | 职场版 | professional | 💼 Work + 🏠 Life |
+| `combined.json` | 学生+职场 | combined | 📚 Study + 💼 Work + 🏠 Life |
+
+Scenes 决定输出规范版本和默认用户画像，由 `api.js` 在组装 prompt 时加载。
+
+### 1c. Questionnaire & Onboarding
+
+首次安装时自动打开画像问卷（由 `background.js` 的 `onInstalled` 事件触发）。
+
+```
+问卷（Q1-Q6）→ 判断是否需要 AI 分析 →（可选）AI 分析 → 选择 scene + 填充 profile → 组装 prompt
+```
+
+- **直接映射**：仅 Q1-Q2 回答 → 无需 AI 调用，直接匹配 scene
+- **AI 分析**：Q3-Q6 有任一回答 → 调用 `profile-analyzer.md`（temperature=0，输出 JSON）
+- **结果确认**：弹窗展示 AI 生成的画像，用户可编辑后保存
+
+### 1d. Prompts System (`prompts/`)
+
+分层结构，V12 为当前默认版本：
+
+```
+prompts/
+├── profile-analyzer.md      # 画像分析 prompt（独立于 coach）
+├── v12/                     # V12 模块化 prompts（当前默认）
+│   ├── 01-identity.md       # 角色 + 用户画像（{placeholders}）
+│   ├── 02-core-principles.md# 核心原则（chunk 原则、抽象偏好）
+│   ├── 03-decision-framework.md # Anki 决策树
+│   ├── 04-output-spec/      # 输出规范（多版本）
+│   │   ├── base.md          # 🖋️ 例句
+│   │   ├── student.md       # 📚 Study + 🏠 Life
+│   │   ├── professional.md  # 💼 Work + 🏠 Life
+│   │   └── combined.md      # 📚 Study + 💼 Work + 🏠 Life
+│   └── 05-boundaries.md     # 约束 + 角色总结
+├── v11/                     # V11 过渡版本
+├── anki-v10.txt             # V10 单体 prompt（保留参考）
+├── anki-v9.txt              # V9 备用
+└── ...
 
 ### 2. Spring Boot Backend (`backend/`) — Optional
 
@@ -94,46 +150,34 @@ Local service layer that proxies AI requests and manages Anki & data.
 
 ### 3. Prompts (`prompts/`)
 
-AI 提示词库，驱动 AI 英语教练行为。
-
-| File | Version | Purpose |
-|------|---------|---------|
-| `anki-v10.txt` | V10 | Anki 卡片生成（结构化输出，当前默认） |
-| `anki-v9.txt` | V9 | Anki 卡片生成（保留备用） |
-| `dictionary-v4.txt` | V4 | 多目标单词/词组解析 |
-| `coach-prompt.md` | - | 两阶段英语教练（解析 + 批改） |
-| `subtitle-prompt.txt` | - | YouTube 字幕清洗 |
+AI 提示词库，分层管理。V12 为当前默认版本，采用 5 模块 + 4 场景输出规范结构。
+详见 [1d. Prompts System](#1d-prompts-system-prompts)。
 
 ---
 
 ## Data Flow
 
-### Current Flow (As-Is)
+### Onboarding Flow
 ```
-阅读网页/文档
-  → 手动复制文本到 text-annotator-v15.html
-  → 手动标注
-  → 复制标注内容 + Prompt 发给 AI
-  → AI 生成 Anki 卡片
-  → 手动保存为 TXT
-  → 手动导入 Anki Desktop
-  → 在 Anki Desktop 中复习
-  → 遇到生词 → 重复以上流程（字典黑洞 ❌）
+首次安装
+  → 自动打开画像问卷
+  → Q1 身份（学生/职场/其他，可多选）+ Q2 阶段/行业
+  → Q3 学习目标 + Q4 兴趣爱好 + Q5 英文内容 + Q6 自由补充
+  → 判断：有 Q3-Q6 回答？ → AI 分析（temperature=0 → JSON profile）
+                    无 → 直接映射场景
+  → 弹窗展示画像结果 → 用户确认/编辑 → 保存到 storage
+  → 后续使用场景化 prompt 进行 AI 分析
 ```
 
-### Target Flow (To-Be)
+### AI Analysis Flow
 ```
-阅读网页/文档
-  → 选中文本（划词/双击）
-  → inferType 自动检测标注类型（生词/词组/长难句）
-  → 静默标注 → 高亮 + 持久化
-
-  [后续流程 — 待实现]
-  → 点击"AI 分析" → 扩展直连 DeepSeek API（复用 V10 Prompt）
-  → AI 返回语块分析 + Anki 卡片数据
-  → 用户确认 → 自动通过 AnkiConnect 导入 Anki
-  → 在扩展的 Anki Reviewer 中复习
-  → 遇到生词 → 选中标注 → 自动分析 → 自动导入（字典黑洞 ✅ 消除）
+阅读网页 → 选中文本
+  → 右键菜单"AI 分析选中文本"
+  → api.js 读取 userScene + userProfile
+  → 组装场景化 prompt（v12 identity + 对应的 output-spec）
+  → 调用 DeepSeek API
+  → 返回语块分析 + Anki 卡片文本
+  → 用户手动导入 Anki（AnkiConnect 集成待实现）
 ```
 
 ---
