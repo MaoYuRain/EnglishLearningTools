@@ -55,6 +55,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadSettings();
   document.getElementById('saveBtn').addEventListener('click', saveSettings);
   document.getElementById('testAnki').addEventListener('click', testAnki);
+  document.getElementById('openQuestionnaire').addEventListener('click', openQuestionnaire);
 });
 
 async function loadSettings() {
@@ -118,3 +119,9 @@ async function testAnki() {
     status.className = 'status error';
   }
 }
+
+function openQuestionnaire() {
+  const url = chrome.runtime.getURL('questionnaire/index.html');
+  chrome.tabs.create({ url });
+}
+

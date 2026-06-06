@@ -39,9 +39,13 @@ chrome.runtime.onInstalled.addListener((details) => {
     contexts: ['selection'],
   });
 
-  // 初次安装打开选项页
+  // 初次安装 → 打开画像问卷（onboarding）
   if (details.reason === 'install') {
-    chrome.runtime.openOptionsPage();
+    chrome.storage.sync.get('onboardingComplete', (result) => {
+      if (!result.onboardingComplete) {
+        chrome.tabs.create({ url: chrome.runtime.getURL('questionnaire/index.html') });
+      }
+    });
   }
 });
 

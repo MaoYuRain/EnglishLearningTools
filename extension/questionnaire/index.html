@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>英语学习画像设置</title>
+  <link rel="stylesheet" href="questionnaire.css">
+</head>
+<body>
+  <main class="container">
+    <h1 class="page-title">设置你的英语学习画像</h1>
+    <p class="page-desc">回答几个问题，让 AI 了解你的背景，生成贴合你场景的学习内容。所有信息仅保存在本地。</p>
+
+    <!-- 进度条 -->
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="step-indicator" id="stepIndicator">步骤 1 / 3</div>
+
+    <!-- ===== Step 1: 身份 ===== -->
+    <div class="step active" id="step1">
+      <div class="question-card">
+        <h2 class="q-title">你目前的身份是？</h2>
+        <div class="options" id="q1">
+          <label class="option">
+            <input type="radio" name="q1" value="student">
+            <span class="option-label">学生</span>
+          </label>
+          <label class="option">
+            <input type="radio" name="q1" value="professional">
+            <span class="option-label">职场人士</span>
+          </label>
+          <label class="option">
+            <input type="radio" name="q1" value="other">
+            <span class="option-label">其他 / 自由学习者</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Q2a: 学生分支 -->
+      <div class="question-card hidden" id="q2aBlock">
+        <h2 class="q-title">你所在的阶段是？</h2>
+        <div class="options" id="q2a">
+          <label class="option"><input type="radio" name="q2a" value="middle"><span class="option-label">初中</span></label>
+          <label class="option"><input type="radio" name="q2a" value="high"><span class="option-label">高中</span></label>
+          <label class="option"><input type="radio" name="q2a" value="college"><span class="option-label">大学</span></label>
+          <label class="option"><input type="radio" name="q2a" value="graduate"><span class="option-label">研究生及以上</span></label>
+        </div>
+      </div>
+
+      <!-- Q2b: 职场分支 -->
+      <div class="question-card hidden" id="q2bBlock">
+        <h2 class="q-title">你所在的行业是？（可多选）</h2>
+        <div class="options options-multi" id="q2b">
+          <label class="option"><input type="checkbox" value="tech"><span class="option-label">科技 / 互联网</span></label>
+          <label class="option"><input type="checkbox" value="finance"><span class="option-label">金融</span></label>
+          <label class="option"><input type="checkbox" value="consulting"><span class="option-label">咨询</span></label>
+          <label class="option"><input type="checkbox" value="medical"><span class="option-label">医疗</span></label>
+          <label class="option"><input type="checkbox" value="education"><span class="option-label">教育</span></label>
+          <label class="option"><input type="checkbox" value="manufacturing"><span class="option-label">制造业</span></label>
+          <label class="option"><input type="checkbox" value="media"><span class="option-label">传媒 / 设计</span></label>
+          <label class="option"><input type="checkbox" value="legal"><span class="option-label">法律</span></label>
+          <label class="option"><input type="checkbox" value="government"><span class="option-label">政府 / 非营利</span></label>
+          <label class="option"><input type="checkbox" value="other"><span class="option-label">其他</span></label>
+        </div>
+        <div class="text-input-wrap">
+          <input type="text" id="q2bOther" class="input" placeholder="如选了"其他"，请填写行业或岗位名称...">
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Step 2: 目标 + 兴趣 ===== -->
+    <div class="step" id="step2">
+      <div class="question-card">
+        <h2 class="q-title" id="q3Title">你学英语的主要目标是？（可多选，可跳过）</h2>
+        <div class="options options-multi" id="q3">
+          <label class="option"><input type="checkbox" value="daily"><span class="option-label">日常交流 / 生活英语</span></label>
+          <label class="option"><input type="checkbox" value="exam"><span class="option-label">考试准备（高考 / 四六级 / 雅思 / 托福）</span></label>
+          <label class="option"><input type="checkbox" value="work"><span class="option-label">职场沟通（邮件 / 会议 / 汇报）</span></label>
+          <label class="option"><input type="checkbox" value="academic"><span class="option-label">学术英语（论文 / 阅读 / 学术交流）</span></label>
+          <label class="option"><input type="checkbox" value="general"><span class="option-label">综合提升，没有特定目标</span></label>
+        </div>
+      </div>
+
+      <div class="question-card">
+        <h2 class="q-title">平时空闲喜欢做什么？（可多选，可跳过）</h2>
+        <div class="options options-multi" id="q4">
+          <label class="option"><input type="checkbox" value="sports"><span class="option-label">运动（篮球 / 足球 / 健身 / 跑步）</span></label>
+          <label class="option"><input type="checkbox" value="gaming"><span class="option-label">游戏（电脑 / 主机 / 手游）</span></label>
+          <label class="option"><input type="checkbox" value="reading"><span class="option-label">阅读（小说 / 科技 / 历史 / 漫画）</span></label>
+          <label class="option"><input type="checkbox" value="movies"><span class="option-label">影视（电影 / 剧集 / 纪录片 / 动漫）</span></label>
+          <label class="option"><input type="checkbox" value="music"><span class="option-label">音乐（弹奏 / 听歌 / 演唱会）</span></label>
+          <label class="option"><input type="checkbox" value="travel"><span class="option-label">旅行 / 户外 / 摄影</span></label>
+          <label class="option"><input type="checkbox" value="cooking"><span class="option-label">烹饪 / 美食 / 咖啡</span></label>
+          <label class="option"><input type="checkbox" value="none"><span class="option-label">不太有固定爱好</span></label>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Step 3: 英文内容 + 自由补充 ===== -->
+    <div class="step" id="step3">
+      <div class="question-card">
+        <h2 class="q-title">平时会接触哪些类型的英文内容？（可多选，可跳过）</h2>
+        <div class="options options-multi" id="q5">
+          <label class="option"><input type="checkbox" value="tech"><span class="option-label">技术文档 / 编程相关</span></label>
+          <label class="option"><input type="checkbox" value="finance"><span class="option-label">财经 / 商业 / 科技新闻</span></label>
+          <label class="option"><input type="checkbox" value="social"><span class="option-label">社交媒体（Reddit / Twitter / Instagram 等）</span></label>
+          <label class="option"><input type="checkbox" value="entertainment"><span class="option-label">影视 / 游戏（英文原声或字幕）</span></label>
+          <label class="option"><input type="checkbox" value="academic"><span class="option-label">学术论文 / 教材</span></label>
+          <label class="option"><input type="checkbox" value="reading"><span class="option-label">小说 / 博客 / 杂志</span></label>
+          <label class="option"><input type="checkbox" value="rarely"><span class="option-label">很少接触英文内容</span></label>
+        </div>
+      </div>
+
+      <div class="question-card">
+        <h2 class="q-title">还有什么想让我了解的？（可选）</h2>
+        <p class="q-hint">比如你的日常生活节奏、印象深刻的经历、或者任何你希望英语学习贴合你个人场景的事情。</p>
+        <textarea id="q6" class="textarea" rows="4" placeholder="可选，填写你希望 AI 了解的信息..."></textarea>
+      </div>
+    </div>
+
+    <!-- ===== Step 4: Summary ===== -->
+    <div class="step" id="stepSummary">
+      <h2 class="q-title">确认你的画像</h2>
+      <div class="summary-card">
+        <table class="summary-table">
+          <tr><td class="summary-label">身份</td><td class="summary-value" id="summaryIdentity">—</td></tr>
+          <tr><td class="summary-label">行业 / 阶段</td><td class="summary-value" id="summaryDetail">—</td></tr>
+          <tr><td class="summary-label">学习目标</td><td class="summary-value" id="summaryGoals">—</td></tr>
+          <tr><td class="summary-label">兴趣爱好</td><td class="summary-value" id="summaryHobbies">—</td></tr>
+          <tr><td class="summary-label">英文内容</td><td class="summary-value" id="summaryContent">—</td></tr>
+          <tr><td class="summary-label">自由补充</td><td class="summary-value" id="summaryFree">—</td></tr>
+        </table>
+        <p class="summary-note">以上信息仅保存在本地，不会上传到外部服务器。</p>
+      </div>
+    </div>
+
+    <!-- ===== Navigation ===== -->
+    <div class="nav-buttons">
+      <button class="btn btn-secondary" id="btnBack" style="visibility:hidden">← 上一步</button>
+      <span class="nav-spacer"></span>
+      <button class="btn btn-secondary" id="btnSkip">跳过</button>
+      <button class="btn btn-primary" id="btnNext">下一步 →</button>
+      <button class="btn btn-primary hidden" id="btnConfirm">✓ 确认并生成</button>
+    </div>
+
+    <div id="saveStatus" class="status"></div>
+  </main>
+  <script src="../lib/api.js"></script>
+  <script src="questionnaire.js"></script>
+</body>
+</html>

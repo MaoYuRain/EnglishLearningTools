@@ -61,9 +61,18 @@ function setupOptionsDOM() {
       <section class="card">
         <h2 class="card-title">👤 用户画像 (User Profile)</h2>
         <div class="form-group">
-          <label class="label" for="userProfile">用户画像配置</label>
-          <textarea id="userProfile" class="textarea" rows="4"></textarea>
+          <label class="label" for="userScene">用户类型</label>
+          <select id="userScene" class="input">
+            <option value="base">基础版</option>
+            <option value="student">学生版</option>
+            <option value="professional">职场人士</option>
+          </select>
         </div>
+        <div class="form-group">
+          <label class="label" for="userProfile">个性化补充（可选）</label>
+          <textarea id="userProfile" class="textarea" rows="3"></textarea>
+        </div>
+        <button class="btn btn-secondary" id="openQuestionnaire">📝 填写问卷生成画像</button>
       </section>
       <div class="actions">
         <button class="btn btn-primary" id="saveBtn">💾 保存设置</button>
@@ -136,7 +145,7 @@ describe('options.js — 设置读写', () => {
     // options.js 的 loadSettings 中 el.value = value 会将 'English::Reading' 赋给 input
     // 但 input 的 HTML value 属性未设，所以 JavaScript 中 el.value 设置后会反映
     expect(document.getElementById('defaultDeck').value).toBe('English::Reading');
-    expect(document.getElementById('userProfile').value).toBe('- 身份：Java 后端开发（2年经验），英国 Durham 大学研究生\n- 目标：进入伦敦金融 / Payment / Fintech 行业\n- 偏好：macOS (M4 Air), 技术学习, 高效率系统化学习');
+    expect(document.getElementById('userProfile').value).toBe('- 身份：英语学习者\n- 目标：提高日常英语能力\n- 偏好：从日常场景入手，简单高效');
   });
 
   test('保存按钮将表单数据写入 storage', async () => {

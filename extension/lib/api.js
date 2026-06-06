@@ -700,6 +700,54 @@ This system behaves like:
 - Not a dictionary assistant
 `;
 
+  // ===== Profile Analyzer Prompt =====
+
+  const PROFILE_ANALYZER_PROMPT = `# Role: User Profile Analyzer
+
+你是一个用户画像分析助手。根据用户填写的问卷回答，分析并输出结构化的英语学习用户画像。
+
+## 输入
+
+你将收到一份用户填写的英语学习问卷回答。问卷包含以下问题：
+1. 你目前的身份是？（学生 / 职场人士 / 其他）
+2a. 你所在的阶段是？（初中 / 高中 / 大学 / 研究生及以上）—— 仅对学生
+2b. 你所在的行业是？—— 仅对职场人士
+3. 学英语的主要目标是什么？（可选多个）
+4. 平时空闲时间喜欢做什么？（可选多个）
+5. 平时接触哪些类型的英文内容？（可选多个）
+6. 自由补充
+
+注意：部分问题可能被跳过（未回答）。未回答的问题不要强行推断。
+
+## 分析规则
+
+1. 根据用户的身份（学生/职场/其他）选择合适的场景类型
+2. 如果身份是学生，结合所在阶段精细化身份描述
+3. 如果身份是职场人士，结合行业精细化身份描述
+4. 根据学习目标、兴趣爱好、英文内容接触情况来丰富 user_goal 和 user_preferences
+5. 目标是为后续的英语教练提供足够信息，使其能生成贴合用户场景的例句
+
+## 场景类型选择规则
+
+| 用户身份 | scene_type |
+|----------|-----------|
+| 学生（阶段不限） | student |
+| 职场人士（行业不限） | professional |
+| 其他 / 未回答身份 | base |
+
+## 输出格式
+
+你必须严格输出以下 JSON 格式，不要包含其他任何内容：
+
+{
+  "scene_type": "base" | "student" | "professional",
+  "profile": {
+    "user_identity": "简短的身份描述，如：高二学生 / 金融行业开发者 / 自由学习者",
+    "user_goal": "学习目标，一句话概括",
+    "user_preferences": "学习偏好和兴趣方向，一句话概括"
+  }
+}`;
+
   // ===== Output Spec Selector =====
 
   const OUTPUT_SPECS = {
@@ -773,6 +821,78 @@ This system behaves like:
       outputSpec,
       PROMPT_BOUNDARIES,
     ].join('\n---\n');
+  }
+
+  // ===== Profile Analysis =====
+
+  /**
+   * 调用 AI 分析用户画像
+   * @param {string} questionnaireAnswers - 问卷回答文本
+   * @returns {Promise<{scene_type: string, profile: {user_identity: string, user_goal: string, user_preferences: string}}>}
+   */
+  async function callProfileAnalysis(questionnaireAnswers) {
+    const settings = await getSettings();
+
+    if (!settings.apiKey) {
+      throw new ApiError('请先在设置页面配置 DeepSeek API Key', 0, 'auth');
+    }
+
+    const requestBody = {
+      model: settings.modelName,
+      temperature: 0,
+      max_tokens: 1024,
+      messages: [
+        { role: 'system', content: PROFILE_ANALYZER_PROMPT },
+        { role: 'user', content: questionnaireAnswers },
+      ],
+    };
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let response;
+    try {
+      response = await fetch(settings.apiEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + settings.apiKey,
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new ApiError('分析请求超时', 0, 'timeout');
+      }
+      throw new ApiError('网络错误: ' + err.message, 0, 'network');
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    const body = await response.json();
+    if (body.error) {
+      throw new ApiError('API 错误: ' + (body.error.message || '未知错误'), response.status, 'api');
+    }
+
+    const content = body.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new ApiError('API 返回异常：内容为空', response.status, 'api');
+    }
+
+    // Parse JSON from response (handle possible markdown code blocks)
+    let jsonStr = content.trim();
+    const jsonMatch = jsonStr.match(/```(?:json)?\s*\n?([\s\S]*?)```/);
+    if (jsonMatch) {
+      jsonStr = jsonMatch[1].trim();
+    }
+
+    try {
+      return JSON.parse(jsonStr);
+    } catch (e) {
+      throw new ApiError('AI 分析返回格式异常，无法解析', response.status, 'api', content);
+    }
   }
 
   // ===== API Configuration =====
@@ -941,6 +1061,7 @@ This system behaves like:
 
   window.ELT_API = {
     callAiAnalyze,
+    callProfileAnalysis,
     ApiError,
     // 暴露用于测试
     _internals: {

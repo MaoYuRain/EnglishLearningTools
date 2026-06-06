@@ -11,6 +11,17 @@
 import { jest } from '@jest/globals';
 import '../background.js';
 
+// Mock missing chrome APIs (jest-chrome may not include all in some versions)
+if (!chrome.runtime.getURL) {
+  chrome.runtime.getURL = (path) => 'chrome-extension://test/' + path;
+}
+if (!chrome.tabs) {
+  chrome.tabs = {};
+}
+if (!chrome.tabs.create) {
+  chrome.tabs.create = jest.fn();
+}
+
 /**
  * 模拟 sendResponse 函数
  */
@@ -60,20 +71,34 @@ describe('background — 初始化', () => {
     ]);
   });
 
-  test('初次安装时打开选项页', () => {
-    const spy = jest.spyOn(chrome.runtime, 'openOptionsPage');
+  test('初次安装时打开画像问卷', (done) => {
+    const spy = jest.spyOn(chrome.tabs, 'create');
+    // 确保 storage 中 onboardingComplete 未设置或为 false
+    chrome.storage.sync._data = chrome.storage.sync._data || {};
+    chrome.storage.sync._data.onboardingComplete = false;
+
     const listener = getInstalledListener();
     listener({ reason: 'install' });
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
+    // storage.get is async (callback), wait for next tick
+    setTimeout(() => {
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({ url: expect.stringContaining('questionnaire') })
+      );
+      spy.mockRestore();
+      delete chrome.storage.sync._data.onboardingComplete;
+      done();
+    }, 0);
   });
 
-  test('更新时不打开选项页', () => {
-    const spy = jest.spyOn(chrome.runtime, 'openOptionsPage');
+  test('更新时不打开画像问卷', (done) => {
+    const spy = jest.spyOn(chrome.tabs, 'create');
     const listener = getInstalledListener();
     listener({ reason: 'update' });
-    expect(spy).not.toHaveBeenCalled();
-    spy.mockRestore();
+    setTimeout(() => {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+      done();
+    }, 0);
   });
 });
 
