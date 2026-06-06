@@ -20,18 +20,19 @@
     <!-- ===== Step 1: 身份 ===== -->
     <div class="step active" id="step1">
       <div class="question-card">
-        <h2 class="q-title">你目前的身份是？</h2>
-        <div class="options" id="q1">
+        <h2 class="q-title">你目前的身份是？（可多选）</h2>
+        <p class="q-hint">如果你同时有多个身份，可以都选上。都不选则使用基础版。</p>
+        <div class="options options-multi" id="q1">
           <label class="option">
-            <input type="radio" name="q1" value="student">
+            <input type="checkbox" value="student">
             <span class="option-label">学生</span>
           </label>
           <label class="option">
-            <input type="radio" name="q1" value="professional">
+            <input type="checkbox" value="professional">
             <span class="option-label">职场人士</span>
           </label>
           <label class="option">
-            <input type="radio" name="q1" value="other">
+            <input type="checkbox" value="other">
             <span class="option-label">其他 / 自由学习者</span>
           </label>
         </div>

@@ -35,7 +35,9 @@
 
   // ===== Collect answers from DOM =====
   function collectAnswers() {
-    const q1 = document.querySelector('input[name="q1"]:checked');
+    const q1Checks = document.querySelectorAll('#q1 input[type="checkbox"]:checked');
+    const q1Values = Array.from(q1Checks).map(c => c.value);
+
     const q2a = document.querySelector('input[name="q2a"]:checked');
 
     const q2bChecks = document.querySelectorAll('#q2b input[type="checkbox"]:checked');
@@ -47,7 +49,7 @@
     const q5Checks = document.querySelectorAll('#q5 input[type="checkbox"]:checked');
 
     return {
-      q1: q1 ? q1.value : 'skip',
+      q1: q1Values.length > 0 ? q1Values : ['skip'],
       q2a: q2a ? q2a.value : '',
       q2b: q2bValues.includes('other') && q2bOther ? ['other:' + q2bOther] : q2bValues,
       q3: Array.from(q3Checks).map(c => c.value),
@@ -76,58 +78,62 @@
     let user_goal = '提高日常英语能力';
     let user_preferences = '';
 
-    if (answers.q1 === 'student') {
+    const isStudent = answers.q1.includes('student');
+    const isProfessional = answers.q1.includes('professional');
+    const isOther = answers.q1.includes('other') || answers.q1.includes('skip');
+
+    if (isStudent && isProfessional) {
+      // Both identities: use professional scene (Work + Life fields), describe both
+      scene_type = 'professional';
+      const stage = answers.q2a ? { middle: '初中生', high: '高中生', college: '大学生', graduate: '研究生' }[answers.q2a] || '' : '';
+      const industries = (answers.q2b || []).map(v => {
+        if (v.startsWith('other:')) return v.replace('other:', '');
+        const map = { tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗', education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律', government: '政府/非营利' };
+        return map[v] || v;
+      }).filter(Boolean);
+      const parts = [];
+      if (stage) parts.push(stage);
+      if (industries.length) parts.push(industries.join('、'));
+      parts.push('从业者');
+      user_identity = parts.join('');
+      user_goal = '提升英语能力，兼顾学业与职场';
+
+    } else if (isStudent) {
       scene_type = 'student';
-      const stageMap = {
-        middle: '初中生', high: '高中生', college: '大学生', graduate: '研究生',
-      };
+      const stageMap = { middle: '初中生', high: '高中生', college: '大学生', graduate: '研究生' };
       user_identity = answers.q2a && stageMap[answers.q2a] ? stageMap[answers.q2a] : '学生';
       user_goal = '提高英语水平，应对学业需求';
 
-      // Build preferences from Q4/Q5 if available
-      const hobbies = (answers.q4 || []).map(v => LABELS.q4[v]).filter(Boolean);
-      const content = (answers.q5 || []).map(v => LABELS.q5[v]).filter(Boolean);
-      const prefParts = [];
-      if (hobbies.length) prefParts.push('兴趣：' + hobbies.join('、'));
-      if (content.length) prefParts.push('英文接触：' + content.join('、'));
-      user_preferences = prefParts.length ? prefParts.join('；') : '系统化学习，结合课堂内容';
-
-    } else if (answers.q1 === 'professional') {
+    } else if (isProfessional) {
       scene_type = 'professional';
-      const industries = answers.q2b || [];
-      const indLabels = industries.map(v => {
+      const industries = (answers.q2b || []).map(v => {
         if (v.startsWith('other:')) return v.replace('other:', '');
-        const map = {
-          tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗',
-          education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律',
-          government: '政府/非营利',
-        };
+        const map = { tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗', education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律', government: '政府/非营利' };
         return map[v] || v;
       }).filter(Boolean);
-      const identityParts = [];
-      if (indLabels.length) identityParts.push(indLabels.join('、'));
-      identityParts.push('从业者');
-      user_identity = identityParts.join('');
+      const parts = industries.length ? [industries.join('、'), '从业者'] : ['职场人士'];
+      user_identity = parts.join('');
       user_goal = '提升职场英语能力';
-
-      const hobbies = (answers.q4 || []).map(v => LABELS.q4[v]).filter(Boolean);
-      const content = (answers.q5 || []).map(v => LABELS.q5[v]).filter(Boolean);
-      const prefParts = [];
-      if (hobbies.length) prefParts.push('兴趣：' + hobbies.join('、'));
-      if (content.length) prefParts.push('英文接触：' + content.join('、'));
-      user_preferences = prefParts.length ? prefParts.join('；') : '实用导向，高效学习';
 
     } else {
       scene_type = 'base';
       user_identity = '英语学习者';
       user_goal = '提高日常英语能力';
-      const hobbies = (answers.q4 || []).map(v => LABELS.q4[v]).filter(Boolean);
-      const content = (answers.q5 || []).map(v => LABELS.q5[v]).filter(Boolean);
-      const prefParts = [];
-      if (hobbies.length) prefParts.push('兴趣：' + hobbies.join('、'));
-      if (content.length) prefParts.push('英文接触：' + content.join('、'));
-      user_preferences = prefParts.length ? prefParts.join('；') : '从日常场景入手，简单高效';
     }
+
+    // Build preferences from Q4/Q5 if available
+    const hobbies = (answers.q4 || []).map(v => LABELS.q4[v]).filter(Boolean);
+    const content = (answers.q5 || []).map(v => LABELS.q5[v]).filter(Boolean);
+    const prefParts = [];
+    if (hobbies.length) prefParts.push('兴趣：' + hobbies.join('、'));
+    if (content.length) prefParts.push('英文接触：' + content.join('、'));
+
+    const defaults = {
+      base: '从日常场景入手，简单高效',
+      student: '系统化学习，结合课堂内容',
+      professional: '实用导向，高效学习',
+    };
+    user_preferences = prefParts.length ? prefParts.join('；') : (defaults[scene_type] || defaults.base);
 
     return {
       scene_type,
@@ -180,27 +186,26 @@
   // ===== Navigate next =====
   function goNext() {
     if (currentStep === 1) {
-      // If Q1 not answered, treat as skip and go to step 2
-      // If Q1 answered student but Q2a not answered → show Q2a, don't advance
-      const q1 = document.querySelector('input[name="q1"]:checked');
-      if (!q1) {
-        // Q1 skipped → go to step 2
-        showStep(2);
-        return;
-      }
-      if (q1.value === 'student') {
-        $('q2aBlock').classList.remove('hidden');
-        $('q2bBlock').classList.add('hidden');
-        const q2a = document.querySelector('input[name="q2a"]:checked');
-        if (!q2a) { /* stay, let user answer Q2a */ return; }
-      } else if (q1.value === 'professional') {
+      const checked = Array.from(document.querySelectorAll('#q1 input[type="checkbox"]:checked'))
+        .map(c => c.value);
+      const hasStudent = checked.includes('student');
+      const hasProfessional = checked.includes('professional');
+
+      if (checked.length === 0) {
+        // Nothing checked → skip to step 2
         $('q2aBlock').classList.add('hidden');
-        $('q2bBlock').classList.remove('hidden');
-        // Don't require Q2b to be answered, can skip
+        $('q2bBlock').classList.add('hidden');
       } else {
-        // other → skip Q2, go to step 2
-        $('q2aBlock').classList.add('hidden');
-        $('q2bBlock').classList.add('hidden');
+        $('q2aBlock').classList.toggle('hidden', !hasStudent);
+        $('q2bBlock').classList.toggle('hidden', !hasProfessional);
+
+        // If student is checked but Q2a not answered yet, stay on step 1
+        if (hasStudent && !document.querySelector('input[name="q2a"]:checked')) {
+          return;
+        }
+        // Force show Q2 blocks if checked
+        if (hasStudent) $('q2aBlock').classList.remove('hidden');
+        if (hasProfessional) $('q2bBlock').classList.remove('hidden');
       }
     }
     if (currentStep < 4) showStep(currentStep + 1);
@@ -212,11 +217,10 @@
       showStep(currentStep - 1);
       // Re-show Q2 blocks if on step 1
       if (currentStep === 1) {
-        const q1 = document.querySelector('input[name="q1"]:checked');
-        if (q1) {
-          if (q1.value === 'student') $('q2aBlock').classList.remove('hidden');
-          else if (q1.value === 'professional') $('q2bBlock').classList.remove('hidden');
-        }
+        const checked = Array.from(document.querySelectorAll('#q1 input[type="checkbox"]:checked'))
+          .map(c => c.value);
+        $('q2aBlock').classList.toggle('hidden', !checked.includes('student'));
+        $('q2bBlock').classList.toggle('hidden', !checked.includes('professional'));
       }
     }
   }
@@ -234,27 +238,32 @@
   function updateSummary() {
     const answers = collectAnswers();
 
+    const isStudent = answers.q1.includes('student');
+    const isProfessional = answers.q1.includes('professional');
+    const isOther = answers.q1.includes('other') || answers.q1.includes('skip');
+
     // Identity
-    const idLabel = LABELS.q1[answers.q1] || '未指定';
-    $('summaryIdentity').textContent = idLabel;
+    const idParts = [];
+    if (isStudent) idParts.push('学生');
+    if (isProfessional) idParts.push('职场人士');
+    if (isOther && !isStudent && !isProfessional) idParts.push('自由学习者');
+    if (idParts.length === 0) idParts.push('未指定');
+    $('summaryIdentity').textContent = idParts.join(' + ');
 
     // Detail
-    let detail = '';
-    if (answers.q1 === 'student' && answers.q2a) {
-      detail = LABELS.q2a[answers.q2a] || '';
-    } else if (answers.q1 === 'professional') {
+    const detailParts = [];
+    if (isStudent && answers.q2a) {
+      detailParts.push(LABELS.q2a[answers.q2a] || '');
+    }
+    if (isProfessional) {
       const inds = answers.q2b.map(v => {
         if (v.startsWith('other:')) return v.replace('other:', '');
-        const map = {
-          tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗',
-          education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律',
-          government: '政府/非营利',
-        };
+        const map = { tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗', education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律', government: '政府/非营利' };
         return map[v] || v;
       }).filter(Boolean);
-      detail = inds.join('、');
+      if (inds.length) detailParts.push('行业：' + inds.join('、'));
     }
-    $('summaryDetail').textContent = detail || '—';
+    $('summaryDetail').textContent = detailParts.length ? detailParts.join(' | ') : '—';
 
     // Goals
     const goals = answers.q3.map(v => LABELS.q3[v]).filter(Boolean);
@@ -325,18 +334,23 @@
   // ===== Build analysis input text from answers =====
   function buildAnalysisInput(answers) {
     const parts = [];
-    parts.push('Q1: ' + (LABELS.q1[answers.q1] || '未回答'));
-    if (answers.q1 === 'student' && answers.q2a) {
+
+    const isStudent = answers.q1.includes('student');
+    const isProfessional = answers.q1.includes('professional');
+
+    const idLabels = [];
+    if (isStudent) idLabels.push('学生');
+    if (isProfessional) idLabels.push('职场人士');
+    if (answers.q1.includes('other')) idLabels.push('其他');
+    parts.push('Q1: ' + (idLabels.length > 0 ? idLabels.join(' + ') : '未回答'));
+
+    if (isStudent && answers.q2a) {
       parts.push('Q2a: ' + (LABELS.q2a[answers.q2a] || ''));
     }
-    if (answers.q1 === 'professional') {
+    if (isProfessional) {
       const inds = answers.q2b.map(v => {
         if (v.startsWith('other:')) return v.replace('other:', '');
-        const map = {
-          tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗',
-          education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律',
-          government: '政府/非营利',
-        };
+        const map = { tech: '科技', finance: '金融', consulting: '咨询', medical: '医疗', education: '教育', manufacturing: '制造业', media: '传媒', legal: '法律', government: '政府/非营利' };
         return map[v] || v;
       }).filter(Boolean);
       if (inds.length) parts.push('Q2b: ' + inds.join(', '));
@@ -368,18 +382,15 @@
 
   // ===== Q1 change handler — show/hide branches =====
   function initQ1Listener() {
-    document.querySelectorAll('input[name="q1"]').forEach(radio => {
-      radio.addEventListener('change', function () {
-        if (this.value === 'student') {
-          $('q2aBlock').classList.remove('hidden');
-          $('q2bBlock').classList.add('hidden');
-        } else if (this.value === 'professional') {
-          $('q2aBlock').classList.add('hidden');
-          $('q2bBlock').classList.remove('hidden');
-        } else {
-          $('q2aBlock').classList.add('hidden');
-          $('q2bBlock').classList.add('hidden');
-        }
+    document.querySelectorAll('#q1 input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', function () {
+        const checked = Array.from(document.querySelectorAll('#q1 input[type="checkbox"]:checked'))
+          .map(c => c.value);
+        const hasStudent = checked.includes('student');
+        const hasProfessional = checked.includes('professional');
+
+        $('q2aBlock').classList.toggle('hidden', !hasStudent);
+        $('q2bBlock').classList.toggle('hidden', !hasProfessional);
       });
     });
   }
