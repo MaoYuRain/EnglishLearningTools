@@ -1,0 +1,11 @@
+{
+  "scene": "professional",
+  "label": "职场人士",
+  "description": "适合在职人员，工作与商务场景",
+  "output_spec_version": "professional",
+  "defaults": {
+    "user_identity": "职场人士",
+    "user_goal": "提升职场英语能力",
+    "user_preferences": "实用导向，高效学习"
+  }
+}

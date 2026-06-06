@@ -1,0 +1,11 @@
+{
+  "scene": "base",
+  "label": "基础版",
+  "description": "最简英语学习，日常场景，无需填写任何信息",
+  "output_spec_version": "base",
+  "defaults": {
+    "user_identity": "英语学习者",
+    "user_goal": "提高日常英语能力",
+    "user_preferences": "从日常场景入手，简单高效"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "scene": "student",
+  "label": "学生版",
+  "description": "适合高中生、大学生，课堂与校园场景",
+  "output_spec_version": "student",
+  "defaults": {
+    "user_identity": "学生",
+    "user_goal": "提高英语水平，应对学业需求",
+    "user_preferences": "系统化学习，结合课堂内容"
+  }
+}

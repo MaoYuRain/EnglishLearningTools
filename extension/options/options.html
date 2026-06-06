@@ -41,9 +41,18 @@
     <section class="card">
       <h2 class="card-title">👤 用户画像 (User Profile)</h2>
       <div class="form-group">
-        <label class="label" for="userProfile">用户画像配置</label>
-        <textarea id="userProfile" class="textarea" rows="4" placeholder="- 身份：...\n- 目标：...\n- 偏好：..."></textarea>
-        <p class="hint">修改你的身份、目标、偏好，让 AI 分析更贴切。留空使用默认值。格式：每行一条，以 "- " 开头。</p>
+        <label class="label" for="userScene">用户类型</label>
+        <select id="userScene" class="input">
+          <option value="base">基础版（日常英语，零配置）</option>
+          <option value="student">学生版（课堂 / 校园场景）</option>
+          <option value="professional">职场人士（工作 / 商务场景）</option>
+        </select>
+        <p class="hint">选择你的身份类型，AI 将根据此类型生成贴合场景的例句。</p>
+      </div>
+      <div class="form-group">
+        <label class="label" for="userProfile">个性化补充（可选）</label>
+        <textarea id="userProfile" class="textarea" rows="3" placeholder="- 身份：...\n- 目标：...\n- 偏好：..."></textarea>
+        <p class="hint">补充你的具体身份、目标和偏好。留空使用所选类型的默认值。格式：每行一条，以 "- " 开头。</p>
       </div>
     </section>
 
