@@ -1954,6 +1954,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const ids = Array.from(anns).map((el) => el.dataset.annId);
       sendResponse({ ids });
       break;
+
+    case 'clearAnnotations':
+      // 从 DOM 移除所有标注高亮
+      const spans = document.querySelectorAll('[data-ann-id]');
+      spans.forEach((span) => {
+        const parent = span.parentNode;
+        if (parent) {
+          const textNode = document.createTextNode(span.textContent);
+          parent.replaceChild(textNode, span);
+          parent.normalize();
+        }
+      });
+      // 清除分析状态缓存
+      _analysisState.clear();
+      // 从 storage 清除当前页面的标注数据
+      chrome.storage.local.remove(window.location.href, () => {
+        updateToolbarStats();
+        sendResponse({ ok: true, count: spans.length });
+      });
+      return true; // 异步响应
   }
   return true;
 });

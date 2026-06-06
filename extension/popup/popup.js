@@ -32,6 +32,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   });
+
+  // ----- 清除所有标注 -----
+  document.getElementById('clearAnnotations').addEventListener('click', () => {
+    chrome.tabs.sendMessage(tab.id, { action: 'getAnnotations' }, (res) => {
+      const count = res?.ids?.length || 0;
+      if (count === 0) {
+        alert('当前页面没有标注');
+        return;
+      }
+      if (confirm(`确定要清除当前页面的 ${count} 个标注吗？\n此操作不可撤销。`)) {
+        chrome.tabs.sendMessage(tab.id, { action: 'clearAnnotations' }, (res) => {
+          if (res?.ok) {
+            loadStats(tab);
+          }
+        });
+      }
+    });
+  });
 });
 
 async function loadStats(tab) {
