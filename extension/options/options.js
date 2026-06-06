@@ -18,6 +18,11 @@ const SCENE_DEFAULTS = {
     user_goal: '提升职场英语能力',
     user_preferences: '实用导向，高效学习',
   },
+  combined: {
+    user_identity: '学生兼职场人士',
+    user_goal: '提升英语能力，兼顾学业与职场',
+    user_preferences: '结合学习和工作场景，高效实用',
+  },
 };
 
 const DEFAULTS = {
@@ -47,7 +52,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 仅在用户未自定义内容时自动填充
     if (!current || current === formatProfileText(this.value) || current === formatProfileText(
         'base') || current === formatProfileText('student') || current === formatProfileText(
-        'professional')) {
+        'professional') || current === formatProfileText('combined')) {
       textarea.value = formatProfileText(this.value);
     }
   });

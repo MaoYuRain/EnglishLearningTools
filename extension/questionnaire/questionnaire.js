@@ -123,7 +123,7 @@
     const industries = (answers.q2b || []).map(industryLabel).filter(Boolean);
 
     if (isStudent && isProfessional) {
-      scene_type = 'professional';
+      scene_type = 'combined';
       const parts = [];
       if (answers.q2a && stageMap[answers.q2a]) parts.push(stageMap[answers.q2a]);
       if (industries.length) parts.push(industries.join('、'));
@@ -151,7 +151,7 @@
     if (hobbies.length) prefParts.push('兴趣：' + hobbies.join('、'));
     if (content.length) prefParts.push('英文接触：' + content.join('、'));
 
-    const defaults = { base: '从日常场景入手，简单高效', student: '系统化学习，结合课堂内容', professional: '实用导向，高效学习' };
+    const defaults = { base: '从日常场景入手，简单高效', student: '系统化学习，结合课堂内容', professional: '实用导向，高效学习', combined: '结合学习和工作场景，高效实用' };
     user_preferences = prefParts.length ? prefParts.join('；') : (defaults[scene_type] || defaults.base);
 
     return { scene_type, profile: { user_identity, user_goal, user_preferences } };
@@ -162,7 +162,7 @@
   }
 
   function sceneLabel(t) {
-    return { base: '基础版', student: '学生版', professional: '职场人士' }[t] || '基础版';
+    return { base: '基础版', student: '学生版', professional: '职场人士', combined: '学生 + 职场人士' }[t] || '基础版';
   }
 
   // ===== Step navigation =====

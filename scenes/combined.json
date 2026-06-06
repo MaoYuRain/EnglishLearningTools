@@ -1,0 +1,11 @@
+{
+  "scene": "combined",
+  "label": "学生 + 职场人士",
+  "description": "适合同时有学生和在职身份的人，覆盖学习、工作和生活场景",
+  "output_spec_version": "combined",
+  "defaults": {
+    "user_identity": "学生兼职场人士",
+    "user_goal": "提升英语能力，兼顾学业与职场",
+    "user_preferences": "结合学习和工作场景，高效实用"
+  }
+}

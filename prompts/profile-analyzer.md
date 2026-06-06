@@ -31,7 +31,7 @@
 
 | 用户身份 | scene_type | 说明 |
 |----------|-----------|------|
-| 学生 + 职场人士 | professional | 两种身份都有，使用 Work + Life 字段 |
+| 学生 + 职场人士 | combined | 两种身份都有，使用 Study + Work + Life 三个字段 |
 | 仅学生 | student | 使用 Study + Life 字段 |
 | 仅职场人士 | professional | 使用 Work + Life 字段 |
 | 其他 / 未回答身份 | base | 纯日常场景，仅 例句 字段 |
@@ -42,7 +42,7 @@
 
 ```
 {
-  "scene_type": "base" | "student" | "professional",
+  "scene_type": "base" | "student" | "professional" | "combined",
   "profile": {
     "user_identity": "简短的身份描述，如：高二学生 / 金融行业开发者 / 研究生兼科技从业者 / 自由学习者",
     "user_goal": "学习目标，一句话概括",
@@ -89,7 +89,7 @@ Q6: (空)
 输出：
 ```
 {
-  "scene_type": "professional",
+  "scene_type": "combined",
   "profile": {
     "user_identity": "研究生，科技行业从业者",
     "user_goal": "提升英语能力，兼顾学术研究与职场沟通",
