@@ -106,7 +106,7 @@ describe('ELT_API.callAiAnalyze', () => {
     expect(body.temperature).toBe(0.3);
     expect(body.max_tokens).toBe(8192);
     expect(body.messages[0].role).toBe('system');
-    expect(body.messages[0].content).toContain('程序员的私人英语教练');
+    expect(body.messages[0].content).toContain('Private English Coach (V12)');
     expect(body.messages[1]).toEqual({
       role: 'user',
       content: 'Hello world.\n\n需要解释的词汇：hello',
@@ -277,5 +277,109 @@ describe('ELT_API.callAiAnalyze', () => {
     const err = new window.ELT_API.ApiError('test', 0, 'network');
     expect(err).toBeInstanceOf(Error);
     expect(err.stack).toBeDefined();
+  });
+});
+
+describe('ELT_API.callSentenceAnalyze', () => {
+  const sentenceResponse = {
+    id: 'chatcmpl-xxx',
+    object: 'chat.completion',
+    created: 1700000000,
+    model: 'deepseek-chat',
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: '## 句子结构总览\n\n[主句]\n├── 主语: The concept\n├── 谓语: has been\n└── 表语: a recurring theme',
+        },
+        finish_reason: 'stop',
+      },
+    ],
+  };
+
+  test('函数已暴露在 ELT_API 上', () => {
+    expect(window.ELT_API.callSentenceAnalyze).toBeDefined();
+    expect(typeof window.ELT_API.callSentenceAnalyze).toBe('function');
+  });
+
+  test('成功调用并返回句子结构分析结果', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(sentenceResponse),
+    });
+
+    const result = await window.ELT_API.callSentenceAnalyze(
+      'The concept has been a recurring theme in science fiction.',
+      'Context paragraph here.'
+    );
+
+    expect(result).toBe(sentenceResponse.choices[0].message.content);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, opts] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(opts.method).toBe('POST');
+
+    const body = JSON.parse(opts.body);
+    expect(body.model).toBe('deepseek-chat');
+    expect(body.temperature).toBe(0.3);
+    expect(body.max_tokens).toBe(4096);
+    // 验证使用的是句子结构分析 prompt 而非 chunk prompt
+    expect(body.messages[0].content).toContain('English Sentence Structure Analyst');
+    expect(body.messages[0].content).not.toContain('程序员的私人英语教练');
+    expect(body.messages[0].content).not.toContain('Chunk Extraction');
+    // 验证 user message 不含"需要解释的词汇"
+    expect(body.messages[1].content).toContain('The concept has been');
+    expect(body.messages[1].content).not.toContain('需要解释的词汇');
+  });
+
+  test('不传 context 时 user message 只包含句子', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: () => Promise.resolve(sentenceResponse),
+    });
+
+    await window.ELT_API.callSentenceAnalyze('A simple sentence.');
+    const [, opts] = global.fetch.mock.calls[0];
+    const body = JSON.parse(opts.body);
+    expect(body.messages[1].content).toBe('待分析长难句：\nA simple sentence.');
+  });
+
+  test('传入 context 时 user message 包含 context + sentence', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: () => Promise.resolve(sentenceResponse),
+    });
+
+    await window.ELT_API.callSentenceAnalyze('The target sentence.', 'The surrounding context.');
+    const [, opts] = global.fetch.mock.calls[0];
+    const body = JSON.parse(opts.body);
+    expect(body.messages[1].content).toBe('句子上下文：\nThe surrounding context.\n\n待分析长难句：\nThe target sentence.');
+  });
+
+  test('未配置 API Key 时抛出 ApiError(type=auth)', async () => {
+    chrome.storage.sync._data.apiKey = '';
+
+    try {
+      await window.ELT_API.callSentenceAnalyze('test sentence');
+      expect('不应该到达这里').toBe('');
+    } catch (err) {
+      expect(err.name).toBe('ApiError');
+      expect(err.type).toBe('auth');
+      expect(err.message).toContain('请先');
+    }
+  });
+
+  test('网络错误时抛出 ApiError(type=network)', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    try {
+      await window.ELT_API.callSentenceAnalyze('test sentence');
+      expect('不应该到达这里').toBe('');
+    } catch (err) {
+      expect(err.name).toBe('ApiError');
+      expect(err.type).toBe('network');
+    }
   });
 });

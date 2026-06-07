@@ -14,6 +14,7 @@
 
 ### 🤖 AI Prompt 库 (`prompts/`)
 - `anki-v10.txt` — 基于语块的 Anki 卡片生成系统（V10，结构化输出，当前默认）
+- `sentence-analysis-v1.md` — 长难句句子结构分析（五维句法分析，V1）
 - `anki-v9.txt` — V9 旧版（保留作为回滚参考）
 - `dictionary-v4.txt` — 多目标单词/词组解析（V4）
 - `coach-prompt.md` — 两阶段英语教练（内容解析 + 批改补丁）

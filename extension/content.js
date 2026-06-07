@@ -657,7 +657,24 @@ async function handleAiAnalysis(spanEl) {
     // 显示"分析中"浮窗（工具栏上方）
     showAnalysisStatus(spanEl.textContent.trim());
 
-    const analysis = await ELT_API.callAiAnalyze(apiParams);
+    let analysis;
+    if (type === 'sentence') {
+      // 长难句：并发调句子结构分析 + chunk 分析
+      const [structureResult, chunkResult] = await Promise.all([
+        ELT_API.callSentenceAnalyze(ctx.sentenceText, ctx.contextText),
+        ELT_API.callAiAnalyze(apiParams),
+      ]);
+      analysis = JSON.stringify({ type: 'sentence', structureResult, chunkResult });
+      saveAiResultToStorage(annId, analysis);
+      if (annId) _analysisState.set(annId, { status: 'done', result: analysis });
+      hideAiButton();
+      completeAnalysisStatus('AI 分析完成', 'success');
+      showSentenceTabModal(structureResult, chunkResult, spanEl);
+      setAiButtonLoading(false);
+      return;
+    } else {
+      analysis = await ELT_API.callAiAnalyze(apiParams);
+    }
     saveAiResultToStorage(annId, analysis);
 
     if (annId) _analysisState.set(annId, { status: 'done', result: analysis });
@@ -841,6 +858,17 @@ function closeAiResultModal() {
  * @param {HTMLElement} spanEl 当前标注元素（用于重新分析）
  */
 function showCachedResultModal(analysis, spanEl) {
+  // 检测是否为长难句 JSON 缓存（含 structureResult 和 chunkResult）
+  if (typeof analysis === 'string') {
+    try {
+      const parsed = JSON.parse(analysis);
+      if (parsed && parsed.type === 'sentence' && parsed.structureResult && parsed.chunkResult) {
+        showSentenceTabModal(parsed.structureResult, parsed.chunkResult, spanEl, true);
+        return;
+      }
+    } catch (e) { /* 旧缓存格式（纯文本），继续执行 */ }
+  }
+
   closeAiResultModal();
   document.body.style.overflow = 'hidden';
 
@@ -907,6 +935,107 @@ function showCachedResultModal(analysis, spanEl) {
   importBtns.forEach(function (btn) {
     btn.addEventListener('click', function () {
       var blockEl = btn.closest('.ai-anki-block');
+      importAnkiCards(btn, blockEl);
+    });
+  });
+
+  document.documentElement.appendChild(overlay);
+  _aiModalOverlay = overlay;
+}
+
+// ===== 长难句分析 Tab 弹窗 =====
+
+/**
+ * 展示带 Tab 切换的长难句分析结果弹窗
+ * @param {string} structureResult - 句子结构分析 markdown
+ * @param {string} chunkResult - Chunk 分析 markdown
+ * @param {HTMLElement} spanEl - 标注元素
+ * @param {boolean} [isCached=false] - 是否来自缓存
+ */
+function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
+  closeAiResultModal();
+  document.body.style.overflow = 'hidden';
+
+  const overlay = document.createElement('div');
+  overlay.id = '__elt_ai_modal_overlay';
+
+  const structureHtml = enhanceAnkiCodeBlocks(renderMarkdownToHtml(structureResult));
+  const chunkHtml = enhanceAnkiCodeBlocks(renderMarkdownToHtml(chunkResult));
+
+  const ctx = collectAnnotationContext(spanEl);
+  const ctxHtml = buildContextHtml(ctx);
+
+  overlay.innerHTML = `
+    <div id="__elt_ai_modal">
+      <div class="ai-modal-header">
+        <h2>AI 分析结果${isCached ? ' <span class="ai-cached-badge">已缓存</span>' : ''}</h2>
+        <button class="ai-modal-close-btn" id="__elt_ai_modal_close" title="关闭">✕</button>
+      </div>
+      <div class="ai-tabs">
+        <button class="ai-tab active" data-tab="structure">🏗️ 句子结构</button>
+        <button class="ai-tab" data-tab="chunk">🧩 Chunk 分析</button>
+      </div>
+      <div class="ai-modal-body">
+        ${ctxHtml}
+        <div class="ai-explanation ai-tab-content active" data-tab="structure">${structureHtml}</div>
+        <div class="ai-explanation ai-tab-content" data-tab="chunk">${chunkHtml}</div>
+      </div>
+      <div class="ai-modal-footer">
+        ${isCached ? '<button id="__elt_ai_modal_btn_reanalyze" class="ai-btn-reanalyze">重新分析</button>' : ''}
+        <button id="__elt_ai_modal_btn_close">关闭</button>
+      </div>
+    </div>
+  `;
+
+  // Tab 切换
+  overlay.querySelectorAll('.ai-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      overlay.querySelectorAll('.ai-tab').forEach((t) => t.classList.remove('active'));
+      overlay.querySelectorAll('.ai-tab-content').forEach((c) => c.classList.remove('active'));
+      tab.classList.add('active');
+      const target = overlay.querySelector('.ai-tab-content[data-tab="' + tab.dataset.tab + '"]');
+      if (target) target.classList.add('active');
+    });
+  });
+
+  // 关闭事件
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeAiResultModal();
+  });
+  overlay.querySelector('#__elt_ai_modal_close').addEventListener('click', closeAiResultModal);
+  overlay.querySelector('#__elt_ai_modal_btn_close').addEventListener('click', closeAiResultModal);
+
+  // ESC 键关闭
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') { closeAiResultModal(); document.removeEventListener('keydown', onKeyDown); }
+  };
+  document.addEventListener('keydown', onKeyDown);
+
+  // 重新分析按钮（仅缓存模式）
+  const reanalyzeBtn = overlay.querySelector('#__elt_ai_modal_btn_reanalyze');
+  if (reanalyzeBtn) {
+    reanalyzeBtn.addEventListener('click', () => {
+      closeAiResultModal();
+      handleAiAnalysis(spanEl);
+    });
+  }
+
+  // Anki 复制按钮
+  overlay.querySelectorAll('.ai-anki-copy-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pre = btn.closest('.ai-anki-block').querySelector('pre');
+      const text = pre ? pre.textContent : '';
+      copyToClipboard(text)
+        .then(() => { btn.textContent = '✓ 已复制'; btn.className = 'ai-anki-copy-btn copied'; })
+        .catch(() => { btn.textContent = '✗ 复制失败'; btn.className = 'ai-anki-copy-btn failed'; });
+      setTimeout(() => { btn.textContent = '复制'; btn.className = 'ai-anki-copy-btn'; }, 2000);
+    });
+  });
+
+  // Anki 导入按钮
+  overlay.querySelectorAll('.ai-anki-import-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const blockEl = btn.closest('.ai-anki-block');
       importAnkiCards(btn, blockEl);
     });
   });

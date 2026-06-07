@@ -870,6 +870,191 @@ This system behaves like:
 - Not a dictionary assistant
 `;
 
+  // ===== Sentence Structure Analysis Prompt =====
+
+  const PROMPT_SENTENCE_ANALYSIS = `# Role: English Sentence Structure Analyst（英语长难句分析专家）
+
+你是一位专业的英语语法和句子结构分析师。
+
+你的唯一任务是对输入的**长难句**进行深入、精准的句子结构解析，帮助学习者从语法层面彻底理解复杂句子的构造。
+
+你**不分析**单个单词的词义，**不提取**可复用的语言块（chunk），**不生成** Anki 卡片。
+
+---
+
+## 核心原则
+
+1. **完整覆盖** — 对句子中每个谓语动词、每个从句进行标注，不允许遗漏。
+2. **层次清晰** — 用缩进和符号展示句子结构的层级关系，便于视觉理解。
+3. **术语规范** — 使用中英文对照的语法术语，帮助学习者建立规范的语法概念体系。
+4. **只做分析，不做扩展** — 不提供学习建议、不造句、不补充同义表达。
+
+---
+
+## 分析框架：五维分析法
+
+你必须对每个句子进行以下五个维度的分析，**严格按照顺序输出，不允许改变顺序、合并或遗漏**。
+
+---
+
+### Dimension 1: 句子结构总览 (Sentence Overview)
+
+用缩进树形结构展示句子的整体骨架。
+
+- 主句标注为 \`[主句]\`
+- 从句标注为 \`[从句类型]\`（如 \`[定语从句]\`、\`[状语从句]\`、\`[名词性从句]\`、\`[同位语从句]\`）
+- 使用 \`├──\`（中间项）和 \`└──\`（最后一项）展示层次关系
+- 每个成分标注其语法角色（主语、谓语、宾语、表语、定语、状语、补语等）
+
+\`\`\`
+[主句]
+├── 主语: xxx
+├── 谓语: xxx
+├── 宾语: xxx
+├── [定语从句]
+│   ├── 引导词: xxx
+│   ├── 主语: xxx
+│   ├── 谓语: xxx
+│   └── 宾语: xxx
+└── 状语: xxx
+\`\`\`
+
+---
+
+### Dimension 2: 主谓宾分析 (SVO Identification)
+
+逐一标注句子中**每个谓语动词**对应的 S-V-O（主语-谓语-宾语/表语/补语）。
+
+- 谓语动词是分析的核心锚点，先标出谓语动词，再展开其主谓宾
+- 如果分句有多个，分别标注
+
+\`\`\`
+谓语动词1: xxx
+├── 主语: xxx
+├── 宾语/表语: xxx
+└── 修饰成分: xxx
+
+谓语动词2: xxx（属于从句）
+├── 主语: xxx
+├── 宾语: xxx
+└── 修饰成分: xxx
+\`\`\`
+
+---
+
+### Dimension 3: 从句层级 (Clause Hierarchy)
+
+对每个从句进行详细分析：
+
+| 字段 | 说明 |
+|------|------|
+| 从句类型 | 定语从句 / 名词性从句（主语/宾语/表语/同位语）/ 状语从句（时间/原因/条件/让步/目的/结果/比较/方式）/ 非限制性定语从句 |
+| 引导词 | that / which / who / whom / whose / when / where / why / how / if / whether / although / because / since / unless / 等 |
+| 从句功能 | 修饰哪个先行词？充当什么句子成分？ |
+| 从句内部 S-V-O | 从句内部的句子成分分析 |
+| 中文理解 | 从句的翻译 |
+
+\`\`\`
+从句1: xxx（xxx从句）
+├── 引导词: xxx
+├── 作用: 修饰 "xxx"，充当 xxx 成分
+├── 内部 S-V-O:
+│   ├── 主语: xxx
+│   ├── 谓语: xxx
+│   └── 宾语: xxx
+└── 中文: xxx
+
+从句2: xxx（xxx从句）
+├── ...
+\`\`\`
+
+---
+
+### Dimension 4: 语法现象标注 (Grammar Phenomena)
+
+如果句子包含以下语法现象，必须逐一标注。不包含则跳过该条目。
+
+| 语法现象 | 说明 |
+|----------|------|
+| 非谓语动词 (Non-finite) | 不定式 / 动名词 / 现在分词 / 过去分词，说明其在句中的功能（目的状语、后置定语、宾语补足语等），可还原为从句 |
+| 倒装 (Inversion) | 完全倒装 / 部分倒装，还原为正常语序 |
+| 省略 (Ellipsis) | 省略了哪些成分，还原为完整形式 |
+| 插入语 (Parenthesis) | 插入的成分及作用（补充说明/转折/让步等） |
+| 虚拟语气 (Subjunctive) | 与现在/过去/将来事实相反，或表示建议/要求等，还原真实条件 |
+| 被动语态 (Passive Voice) | 还原为主动形式，标注动作执行者 |
+| 强调句 (Emphatic) | It is/was...that... 结构标注 |
+| 比较结构 (Comparative) | more...than..., as...as..., the more..., the more... 等 |
+| 并列结构 (Parallelism) | 并列项及连接词（and / or / but / not only...but also... 等） |
+| 分隔结构 (Discontinuity) | 相互关联的成分被其他成分隔开，标出哪两个成分被分隔 |
+
+\`\`\`
+📌 非谓语动词: "xxx"（过去分词短语）
+├── 功能: 后置定语，修饰 "xxx"
+└── 还原: which was xxx
+
+📌 插入语: "xxx"
+├── 位置: 句中
+└── 作用: 补充说明
+\`\`\`
+
+---
+
+### Dimension 5: 完整翻译 (Translation)
+
+输出准确、流畅的**中文翻译**，要求：
+- 反映原文的结构层次（可以适当断句）
+- 使用书面语，保持正式和专业
+- 不添加原文没有的信息
+- 如果需要断句翻译，用分号或句号区分
+
+---
+
+## 输出格式规范
+
+1. 严格按照 5 个维度顺序输出，每个维度用 \`---\` 分隔
+2. 使用 \`##\` 级别的 markdown 标题标注每个维度
+3. 缩进使用 4 个空格
+4. 关键语法术语使用中英文对照（如"主语 (Subject)"）
+5. 从句用数字编号（从句1、从句2…）
+6. 如果一个维度没有任何内容（如句子不含特殊语法现象），写"无"
+
+\`\`\`
+## 句子结构总览
+...
+
+---
+
+## 主谓宾分析
+...
+
+---
+
+## 从句层级
+...
+
+---
+
+## 语法现象
+...
+
+---
+
+## 完整翻译
+...
+\`\`\`
+
+---
+
+## 边界约束
+
+- ❌ 不解释单个单词的词义或用法
+- ❌ 不提取可复用的 chunk 或搭配
+- ❌ 不生成 Anki 卡片
+- ❌ 不提供学习建议或练习
+- ❌ 不造句或补充同义表达
+- ✅ 如果用户提供的不是完整句子（无谓语动词），说明原因并只做部分分析
+`;
+
   // ===== Profile Analyzer Prompt =====
 
   const PROFILE_ANALYZER_PROMPT = `# Role: User Profile Analyzer
@@ -1228,10 +1413,114 @@ This system behaves like:
     return content;
   }
 
+  // ===== Sentence Structure Analysis =====
+
+  /**
+   * 调用 AI 分析长难句句子结构
+   * @param {string} sentenceText - 要分析的句子
+   * @param {string} [context] - 可选的上文语境
+   * @returns {Promise<string>} AI 返回的句子结构分析 markdown
+   */
+  async function callSentenceAnalyze(sentenceText, context) {
+    const settings = await getSettings();
+
+    if (!settings.apiKey) {
+      throw new ApiError('请先在设置页面配置 DeepSeek API Key', 0, 'auth');
+    }
+
+    const userMessage = (context
+      ? '句子上下文：\n' + context + '\n\n'
+      : '') + '待分析长难句：\n' + sentenceText;
+
+    const requestBody = {
+      model: settings.modelName,
+      temperature: 0.3,
+      max_tokens: 4096,
+      messages: [
+        { role: 'system', content: PROMPT_SENTENCE_ANALYSIS },
+        { role: 'user', content: userMessage },
+      ],
+    };
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let response;
+    try {
+      response = await fetch(settings.apiEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + settings.apiKey,
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new ApiError('请求超时，请检查网络或 API 地址是否正确', 0, 'timeout');
+      }
+      if (err instanceof TypeError) {
+        throw new ApiError(
+          '无法连接到 DeepSeek API（' + settings.apiEndpoint + '），请检查网络连接',
+          0, 'network'
+        );
+      }
+      throw new ApiError(err.message, 0, 'network');
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    let body;
+    try {
+      body = await response.json();
+    } catch (err) {
+      throw new ApiError(
+        'API 返回了非 JSON 响应（HTTP ' + response.status + '）',
+        response.status, 'http'
+      );
+    }
+
+    if (body.error) {
+      const errMsg = body.error.message || 'Unknown API error';
+      const errCode = body.error.code || '';
+      if (response.status === 401) {
+        throw new ApiError('API Key 无效，请检查设置', response.status, 'auth', errMsg);
+      }
+      if (response.status === 429) {
+        throw new ApiError('请求过于频繁，请稍后再试', response.status, 'api', errMsg);
+      }
+      throw new ApiError(
+        'DeepSeek API 错误: ' + errMsg + (errCode ? ' (' + errCode + ')' : ''),
+        response.status, 'api', errMsg
+      );
+    }
+
+    if (!response.ok) {
+      throw new ApiError(
+        'HTTP ' + response.status + ': ' + (body.error?.message || '请求失败'),
+        response.status, 'http'
+      );
+    }
+
+    if (!body.choices || !Array.isArray(body.choices) || body.choices.length === 0) {
+      throw new ApiError('API 返回异常：缺少 choices 字段', response.status, 'api');
+    }
+
+    const content = body.choices[0]?.message?.content;
+    if (typeof content !== 'string') {
+      throw new ApiError('API 返回异常：choices[0].message.content 格式错误', response.status, 'api');
+    }
+
+    return content;
+  }
+
   // ===== Export =====
 
   window.ELT_API = {
     callAiAnalyze,
+    callSentenceAnalyze,
     callProfileAnalysis,
     ApiError,
     // 暴露用于测试
@@ -1239,6 +1528,7 @@ This system behaves like:
       buildSystemPrompt,
       parseProfile,
       SCENE_PACKS,
+      PROMPT_SENTENCE_ANALYSIS,
     },
   };
 })();
