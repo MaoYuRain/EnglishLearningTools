@@ -981,7 +981,7 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
         <div class="ai-explanation ai-tab-content" data-tab="chunk">${chunkHtml}</div>
       </div>
       <div class="ai-modal-footer">
-        ${isCached ? '<button id="__elt_ai_modal_btn_reanalyze" class="ai-btn-reanalyze">重新分析</button>' : ''}
+        <button id="__elt_ai_modal_btn_reanalyze" class="ai-btn-reanalyze">重新分析</button>
         <button id="__elt_ai_modal_btn_close">关闭</button>
       </div>
     </div>
@@ -1011,7 +1011,7 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
   };
   document.addEventListener('keydown', onKeyDown);
 
-  // 重新分析按钮（仅缓存模式）
+  // 重新分析按钮
   const reanalyzeBtn = overlay.querySelector('#__elt_ai_modal_btn_reanalyze');
   if (reanalyzeBtn) {
     reanalyzeBtn.addEventListener('click', () => {
