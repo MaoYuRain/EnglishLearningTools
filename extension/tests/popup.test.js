@@ -147,6 +147,7 @@ describe('popup.js — 开关切换', () => {
   beforeEach(() => {
     chrome.storage.local.reset();
     chrome.storage.sync.reset();
+    chrome.storage.sync._data.annotationEnabled = true; // 标注模式默认开启
     chrome.tabs.query = jest.fn().mockResolvedValue([{ id: 456 }]);
     tabsSendMessageMock = jest.fn();
     chrome.tabs.sendMessage = tabsSendMessageMock;

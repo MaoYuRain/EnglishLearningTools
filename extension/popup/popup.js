@@ -11,6 +11,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ----- 标注模式开关 -----
   const toggle = document.getElementById('toggleEnabled');
+  // 从 storage 恢复开关状态（默认关闭）
+  chrome.storage.sync.get('annotationEnabled', (result) => {
+    toggle.checked = result.annotationEnabled === true;
+  });
   toggle.addEventListener('change', () => {
     chrome.tabs.sendMessage(tab.id, {
       action: 'toggleEnabled',

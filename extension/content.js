@@ -7,7 +7,7 @@
  */
 
 // ===== 状态 =====
-let enabled = true;
+let enabled = false; // 默认关闭，用户在 popup 中手动开启
 let _dblClickFlag = false; // 双击标记，防止 mouseup 重复标注
 const _analysisState = new Map(); // annId -> { status: 'analyzing'|'done'|'error', result?, error? }
 let _toastTimer = null;
@@ -1721,6 +1721,16 @@ function restoreAnnotationsFromStorage() {
 
 // ===== 初始化 =====
 function init() {
+  // 从 storage 恢复标注模式状态
+  chrome.storage.sync.get('annotationEnabled', (result) => {
+    if (result.annotationEnabled === false) {
+      enabled = false;
+    } else if (result.annotationEnabled === true) {
+      enabled = true;
+    }
+    // undefined → 首次安装，保持默认 false
+  });
+
   document.addEventListener('mouseup', onMouseUp);
 
   // 页面加载 → 恢复标注
@@ -2076,6 +2086,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
     case 'toggleEnabled':
       enabled = msg.value;
+      chrome.storage.sync.set({ annotationEnabled: enabled });
       sendResponse({ enabled });
       break;
     case 'getAnnotations':

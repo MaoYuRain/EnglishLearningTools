@@ -125,6 +125,7 @@ describe('doAnnotation — 完整标注流程', () => {
   beforeEach(() => {
     chrome.storage.local.reset();
     chrome.storage.sync.reset();
+    chrome.storage.sync._data.annotationEnabled = true; // 标注模式开启
   });
 
   test('word 类型：多词裁剪到第一个词 + 高亮 + storage 写入', () => {
