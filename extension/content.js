@@ -1555,6 +1555,13 @@ function collapseToolbarOnOutsideClick(e) {
 }
 
 function updateToolbarStats() {
+  if (!enabled) {
+    // 关闭时隐藏工具栏
+    if (_toolbar) {
+      _toolbar.classList.remove('show');
+    }
+    return;
+  }
   const count = document.querySelectorAll('[data-ann-id]').length;
   const toolbar = getToolbar();
   _toolbarStats.textContent = `本页 ${count} 个标注`;
@@ -1887,22 +1894,17 @@ function clearForCardTransition() {
 
 // ===== 初始化 =====
 function init() {
-  // 从 storage 恢复标注模式状态
-  chrome.storage.sync.get('annotationEnabled', (result) => {
-    if (result.annotationEnabled === false) {
-      enabled = false;
-    } else if (result.annotationEnabled === true) {
-      enabled = true;
-    }
-    // undefined → 首次安装，保持默认 false
+  // 从 storage 恢复当前页面的标注模式状态（按 URL 独立存储）
+  chrome.storage.local.get('_enabled_' + window.location.href, (result) => {
+    enabled = result['_enabled_' + window.location.href] === true;
+    // enabled 确定后才更新工具栏（关闭时不显示）
+    updateToolbarStats();
   });
 
   document.addEventListener('mouseup', onMouseUp);
 
   // 页面加载 → 恢复标注
   restoreAnnotationsFromStorage();
-  // 同时也立即更新一次工具栏（恢复是异步的，先按当前 DOM 算）
-  updateToolbarStats();
 
   // 标注悬停 → AI 分析按钮（事件代理）
   document.addEventListener('mouseenter', onAnnotationEnter, true);
@@ -2257,7 +2259,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
     case 'toggleEnabled':
       enabled = msg.value;
-      chrome.storage.sync.set({ annotationEnabled: enabled });
+      // 按 URL 独立存储，每个页面有自己的开关状态
+      chrome.storage.local.set({ ['_enabled_' + window.location.href]: enabled });
+      updateToolbarStats(); // 立即显示/隐藏工具栏
       sendResponse({ enabled });
       break;
     case 'getAnnotations':

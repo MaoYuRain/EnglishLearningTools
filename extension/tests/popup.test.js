@@ -64,6 +64,7 @@ function setupPopupDOM() {
         <button class="btn" id="openOptions">⚙️ 设置</button>
         <button class="btn btn-secondary" id="openReview">📝 标注列表</button>
       </footer>
+      <button class="btn btn-danger" id="clearAnnotations">🗑️ 清除所有标注</button>
     </div>
   `;
 }
@@ -147,8 +148,9 @@ describe('popup.js — 开关切换', () => {
   beforeEach(() => {
     chrome.storage.local.reset();
     chrome.storage.sync.reset();
-    chrome.storage.sync._data.annotationEnabled = true; // 标注模式默认开启
-    chrome.tabs.query = jest.fn().mockResolvedValue([{ id: 456 }]);
+    // 预设当前 URL 的开关状态为开启（验证按 URL 独立存储）
+    chrome.storage.local._data['_enabled_http://example.com'] = true;
+    chrome.tabs.query = jest.fn().mockResolvedValue([{ id: 456, url: 'http://example.com' }]);
     tabsSendMessageMock = jest.fn();
     chrome.tabs.sendMessage = tabsSendMessageMock;
     chrome.runtime.sendMessage = jest.fn().mockResolvedValue([]);
@@ -167,6 +169,27 @@ describe('popup.js — 开关切换', () => {
     toggle.checked = false;
     toggle.dispatchEvent(new Event('change'));
 
+    expect(tabsSendMessageMock).toHaveBeenCalledWith(456, {
+      action: 'toggleEnabled',
+      value: false,
+    });
+  });
+
+  test('开关切换时按 URL 独立写入 storage.local', async () => {
+    const localSetMock = jest.fn();
+    chrome.storage.local.set = localSetMock;
+
+    eval(popupSrc);
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    await flushMicrotasks();
+
+    const toggle = document.getElementById('toggleEnabled');
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+
+    // 验证按 URL 键写入 storage.local（不是全局的 sync）
+    expect(localSetMock).toHaveBeenCalledWith({ '_enabled_http://example.com': false });
+    // 同时也发送了消息到 content script
     expect(tabsSendMessageMock).toHaveBeenCalledWith(456, {
       action: 'toggleEnabled',
       value: false,

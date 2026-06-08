@@ -305,9 +305,13 @@ describe('双击 dblclick 事件', () => {
     jest.restoreAllMocks();
     // 清除 window selection
     window.getSelection().removeAllRanges();
+    // 清理 storage
+    chrome.storage.local._data = {};
   });
 
   test('4.3 dblclick 非标注文本 → 不崩溃（jsdom 无真实选区）', () => {
+    // 预设标注模式开启（按 URL 独立存储）
+    chrome.storage.local._data['_enabled_http://localhost/'] = true;
     // 在 jsdom 环境中，dblclick 事件能触发且不崩溃即可
     createSelection('hello world');
     const sendSpy = jest.spyOn(chrome.runtime, 'sendMessage').mockImplementation(() => {});
@@ -325,6 +329,8 @@ describe('双击 dblclick 事件', () => {
   });
 
   test('4.4 dblclick 已有标注 → 编辑气泡出现', () => {
+    // 预设标注模式开启（按 URL 独立存储）
+    chrome.storage.local._data['_enabled_http://localhost/'] = true;
     // 创建标注 span
     const span = document.createElement('span');
     span.className = 'ann-word';
@@ -347,6 +353,8 @@ describe('双击 dblclick 事件', () => {
   });
 
   test('4.4 编辑气泡中切换类型按钮可点击', () => {
+    // 预设标注模式开启（按 URL 独立存储）
+    chrome.storage.local._data['_enabled_http://localhost/'] = true;
     const span = document.createElement('span');
     span.className = 'ann-word';
     span.dataset.annId = 'test-ann-2';
@@ -369,19 +377,13 @@ describe('双击 dblclick 事件', () => {
   });
 
   test('4.4 编辑气泡中删除按钮可点击', () => {
+    // 预设标注模式开启（按 URL 独立存储）
+    chrome.storage.local._data['_enabled_http://localhost/'] = true;
     const span = document.createElement('span');
     span.className = 'ann-word';
     span.dataset.annId = 'test-ann-3';
     span.textContent = 'deletable';
     document.body.appendChild(span);
-
-    // mock chrome.storage.local
-    chrome.storage.local.get = jest.fn((key, cb) => {
-      cb({ annotations: {} });
-    });
-    chrome.storage.local.set = jest.fn((items, cb) => {
-      if (cb) cb();
-    });
 
     loadContentJs();
 

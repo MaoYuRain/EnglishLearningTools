@@ -9,16 +9,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ----- 加载数据 -----
   await loadStats(tab);
 
-  // ----- 标注模式开关 -----
+  // ----- 标注模式开关（按 URL 独立存储，每页独立开关） -----
   const toggle = document.getElementById('toggleEnabled');
-  // 从 storage 恢复开关状态（默认关闭）
-  chrome.storage.sync.get('annotationEnabled', (result) => {
-    toggle.checked = result.annotationEnabled === true;
+  const url = tab.url;
+  chrome.storage.local.get('_enabled_' + url, (result) => {
+    toggle.checked = result['_enabled_' + url] === true;
   });
   toggle.addEventListener('change', () => {
+    const value = toggle.checked;
+    chrome.storage.local.set({ ['_enabled_' + url]: value });
     chrome.tabs.sendMessage(tab.id, {
       action: 'toggleEnabled',
-      value: toggle.checked,
+      value,
     });
   });
 
