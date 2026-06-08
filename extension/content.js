@@ -1771,7 +1771,8 @@ function restoreAnnotationsFromStorage() {
  * Again/Hard/Good/Easy → 翻新卡，清空所有（DOM + 内存 + storage）
  */
 
-let _cachedAnnotations = null; // Show Answer 时预存的标注快照
+let _cachedQaClone = null; // Show Answer 时的 #qa DOM 克隆（含标注 span）
+let _cachedCardText = null; // 用于对比的卡片纯文本（无 HTML 标签）
 let _pendingShowAnswer = false; // Observer 跳过标志
 
 function setupAnnotationWatcher() {
@@ -1802,80 +1803,67 @@ function setupAnnotationWatcher() {
     if (text === 'Show Answer') {
       // 同卡翻答案面：预存标注快照，稍后恢复
       _pendingShowAnswer = true;
-      _cachedAnnotations = captureAnnotations();
-      updateToolbarStats(); // 先更新一次显示
-      scheduleRestore([300, 1000, 2500]); // 多次尝试，防 SvelteKit 覆盖
+      captureAnnotations();
+      updateToolbarStats();
+      scheduleRestore();
       return;
     }
 
     // Again / Hard / Good / Easy → 翻新卡，清空一切
     if (['Again', 'Hard', 'Good', 'Easy'].includes(text)) {
       _pendingShowAnswer = false;
-      _cachedAnnotations = null;
+      _cachedQaClone = null;
+      _cachedCardText = null;
       clearForCardTransition();
     }
   }, true);
 }
 
-/** 捕获当前页面的标注快照 */
+/** 缓存 #qa DOM 克隆 + 纯文本快照 */
 function captureAnnotations() {
-  return Array.from(document.querySelectorAll('[data-ann-id]')).map((span) => ({
+  const qa = document.getElementById('qa');
+  if (!qa) return [];
+  _cachedQaClone = qa.cloneNode(true);
+  _cachedCardText = qa.textContent.trim();
+  return Array.from(qa.querySelectorAll('[data-ann-id]')).map((span) => ({
     id: span.dataset.annId,
-    text: span.textContent,
     type: span.className.replace('ann-', ''),
+    text: span.textContent,
   }));
 }
 
-/** 按延迟队列尝试恢复标注 */
-function scheduleRestore(delays) {
-  delays.forEach((delay) => {
-    setTimeout(() => {
-      if (document.querySelectorAll('[data-ann-id]').length > 0) return; // 已恢复
-      if (!_cachedAnnotations || _cachedAnnotations.length === 0) return; // 缓存被清
-      const count = injectAnnotationsFromCache();
-      if (count > 0) updateToolbarStats();
-    }, delay);
-  });
-  // 最长时间后释放标志
+/** 等待 SvelteKit 渲染完成后，用克隆恢复标注 */
+function scheduleRestore() {
+  setTimeout(() => {
+    if (!_cachedQaClone) return;
+    restoreAnnotationsFromCache();
+  }, 300);
   setTimeout(() => {
     _pendingShowAnswer = false;
-    _cachedAnnotations = null;
-  }, delays[delays.length - 1] + 500);
+    _cachedQaClone = null;
+    _cachedCardText = null;
+  }, 2000);
 }
 
-/** 将缓存标注重新注入 DOM（文本匹配方式） */
-function injectAnnotationsFromCache() {
-  if (!_cachedAnnotations) return 0;
-  const textNodes = [];
-  const walker = document.createTreeWalker(
-    document.body, NodeFilter.SHOW_TEXT, null, false
-  );
-  let node;
-  while ((node = walker.nextNode())) textNodes.push(node);
+/** 对比卡片纯文本 → 同卡则用克隆替换恢复标注 */
+function restoreAnnotationsFromCache() {
+  const qa = document.getElementById('qa');
+  if (!qa || !_cachedQaClone) return;
 
-  let count = 0;
-  for (const ann of _cachedAnnotations) {
-    if (!ann.text) continue;
-    let found = false;
-    for (const textNode of textNodes) {
-      const content = textNode.textContent;
-      const idx = content.indexOf(ann.text);
-      if (idx === -1) continue;
-      found = true;
-      try {
-        const range = document.createRange();
-        range.setStart(textNode, idx);
-        range.setEnd(textNode, idx + ann.text.length);
-        highlightRange(range, ann.id, ann.type);
-        count++;
-      } catch (e) {
-        console.warn('[ELT] cache restore failed:', ann.id, e.message);
-      }
-      break;
-    }
-    if (!found) console.warn('[ELT] text not found in DOM:', ann.text);
-  }
-  return count;
+  const currentHtml = qa.innerHTML;
+  const answerPos = currentHtml.indexOf('<hr id="answer">');
+
+  // 取卡片部分的纯文本（去掉 HTML 标签），与缓存的纯文本对比
+  const cardHtml = answerPos !== -1 ? currentHtml.substring(0, answerPos) : currentHtml;
+  const currentText = cardHtml.replace(/<[^>]*>/g, '').trim();
+
+  // 纯文本不同 → 换卡了
+  if (currentText !== _cachedCardText) return;
+
+  // 同卡 → 用克隆替换（含有标注 span）+ 追加答案
+  const answerHtml = answerPos !== -1 ? currentHtml.substring(answerPos) : '';
+  qa.innerHTML = _cachedQaClone.innerHTML + answerHtml;
+  updateToolbarStats();
 }
 
 /** 翻新卡前清空所有标注数据 */
