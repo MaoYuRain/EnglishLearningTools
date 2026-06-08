@@ -904,3 +904,13 @@
   border-color: #c0392b;
   color: #fff;
 }
+
+/* ===== 标注滚动定位高亮闪烁 ===== */
+@keyframes elt-highlight-flash {
+  0%   { background-color: #fff3cd; outline: 2px solid #ff9800; outline-offset: 2px; border-radius: 3px; }
+  70%  { background-color: #fff3cd; outline: 2px solid #ff9800; outline-offset: 2px; border-radius: 3px; }
+  100% { background-color: transparent; outline: none; }
+}
+.elt-highlight-flash {
+  animation: elt-highlight-flash 1s ease-out;
+}

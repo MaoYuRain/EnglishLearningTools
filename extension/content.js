@@ -579,9 +579,31 @@ function showAiButton(spanEl) {
     btn.style.pointerEvents = '';
     btn.style.opacity = '';
   } else {
-    btn.textContent = 'AI 分析';
-    btn.style.pointerEvents = '';
-    btn.style.opacity = '';
+    // 无状态 → 检查同句兄弟是否有已完成的缓存
+    let siblingDone = false;
+    const ctx = collectAnnotationContext(spanEl);
+    if (ctx && ctx.annotations.length > 0) {
+      const contextEl = findContextElement(spanEl);
+      if (contextEl) {
+        const allSpans = contextEl.querySelectorAll('[data-ann-id]');
+        for (const el of allSpans) {
+          const sid = el.dataset.annId;
+          if (sid && sid !== annId && ctx.annotations.includes(el.textContent.trim())) {
+            const sibState = _analysisState.get(sid);
+            if (sibState?.status === 'done') { siblingDone = true; break; }
+          }
+        }
+      }
+    }
+    if (siblingDone) {
+      btn.textContent = '✅ 查看结果';
+      btn.style.pointerEvents = '';
+      btn.style.opacity = '';
+    } else {
+      btn.textContent = 'AI 分析';
+      btn.style.pointerEvents = '';
+      btn.style.opacity = '';
+    }
   }
 }
 
@@ -736,7 +758,7 @@ let _aiModalOverlay = null;
  * @param {object} ctx collectAnnotationContext 返回的结果
  * @returns {string}
  */
-function buildContextHtml(ctx) {
+function buildContextHtml(ctx, activeText) {
   if (!ctx || !ctx.sentenceText) return '';
 
   // 收集各标注文本对应的 DOM 元素 class（确定颜色）
@@ -757,7 +779,11 @@ function buildContextHtml(ctx) {
   sorted.forEach((word) => {
     const bg = wordColors[word] || '#eaf0ff';
     const escaped = escapeHtml(word);
-    html = html.replace(escaped, `<span style="background:${bg};border-radius:2px;padding:0 2px">${escaped}</span>`);
+    const isActive = activeText && word === activeText;
+    const style = isActive
+      ? `background:${bg};border:2px solid #ff6b6b;border-radius:3px;padding:0 2px;font-weight:bold`
+      : `background:${bg};border-radius:2px;padding:0 2px`;
+    html = html.replace(escaped, `<span style="${style}">${escaped}</span>`);
   });
 
   return `
@@ -785,7 +811,7 @@ function showAiResultModal(analysis, spanEl) {
 
   // 收集语境信息
   const ctx = collectAnnotationContext(spanEl);
-  const ctxHtml = buildContextHtml(ctx);
+  const ctxHtml = buildContextHtml(ctx, spanEl.textContent.trim());
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -856,6 +882,7 @@ function showAiResultModal(analysis, spanEl) {
 
   document.documentElement.appendChild(overlay);
   _aiModalOverlay = overlay;
+  setTimeout(() => scrollToAnnotationInModal(overlay, spanEl.textContent.trim()), 100);
 }
 
 /**
@@ -867,6 +894,57 @@ function closeAiResultModal() {
   }
   _aiModalOverlay = null;
   document.body.style.overflow = '';
+}
+
+/**
+ * 在分析结果弹窗中滚动到当前标注对应的解释位置并高亮
+ * @param {HTMLElement} overlay - 弹窗 overlay 元素
+ * @param {string} activeText - 当前点击的标注文本
+ */
+function scrollToAnnotationInModal(overlay, activeText) {
+  if (!overlay || !activeText) return;
+  const modalBody = overlay.querySelector('.ai-modal-body');
+  if (!modalBody) return;
+
+  // 尝试 1: 找 <h3> 标题（AI 输出 ### N. 标题）
+  let target = null;
+  const headings = modalBody.querySelectorAll('h3');
+  for (const h of headings) {
+    if (h.textContent.includes(activeText)) {
+      target = h;
+      break;
+    }
+  }
+
+  // 尝试 2: 找 Anki 卡片行
+  if (!target) {
+    const cardRows = modalBody.querySelectorAll('.anki-card-row');
+    for (const row of cardRows) {
+      const front = row.querySelector('.anki-card-front');
+      if (front && front.textContent.includes(activeText)) {
+        target = row;
+        break;
+      }
+    }
+  }
+
+  // 尝试 3: 全文搜索包含 activeText 的任意文本节点
+  if (!target) {
+    const walker = document.createTreeWalker(modalBody, NodeFilter.SHOW_TEXT, null, false);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.textContent.includes(activeText) && node.parentElement) {
+        target = node.parentElement;
+        break;
+      }
+    }
+  }
+
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.add('elt-highlight-flash');
+    setTimeout(() => target.classList.remove('elt-highlight-flash'), 1000);
+  }
 }
 
 /**
@@ -896,7 +974,7 @@ function showCachedResultModal(analysis, spanEl) {
   const enhancedHtml = enhanceAnkiCodeBlocks(markdownHtml);
 
   const ctx = collectAnnotationContext(spanEl);
-  const ctxHtml = buildContextHtml(ctx);
+  const ctxHtml = buildContextHtml(ctx, spanEl.textContent.trim());
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -970,6 +1048,7 @@ function showCachedResultModal(analysis, spanEl) {
 
   document.documentElement.appendChild(overlay);
   _aiModalOverlay = overlay;
+  setTimeout(() => scrollToAnnotationInModal(overlay, spanEl.textContent.trim()), 100);
 }
 
 // ===== 长难句分析 Tab 弹窗 =====
@@ -992,7 +1071,7 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
   const chunkHtml = enhanceAnkiCodeBlocks(renderMarkdownToHtml(chunkResult));
 
   const ctx = collectAnnotationContext(spanEl);
-  const ctxHtml = buildContextHtml(ctx);
+  const ctxHtml = buildContextHtml(ctx, spanEl.textContent.trim());
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -1084,6 +1163,7 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
 
   document.documentElement.appendChild(overlay);
   _aiModalOverlay = overlay;
+  setTimeout(() => scrollToAnnotationInModal(overlay, spanEl.textContent.trim()), 100);
 }
 
 /**
@@ -1683,8 +1763,26 @@ function onAnnotationClick(e) {
     const annotation = annotations.find((a) => a.id === annId);
     if (annotation && annotation.aiResult) {
       showCachedResultModal(annotation.aiResult, spanEl);
+      return;
     }
-    // 无缓存 → 不做操作，hover AI 按钮仍然可用
+    // 无缓存 → 尝试从同句其他标注借缓存
+    const ctx = collectAnnotationContext(spanEl);
+    if (ctx && ctx.annotations.length > 0) {
+      const contextEl = findContextElement(spanEl);
+      if (contextEl) {
+        const allSpans = contextEl.querySelectorAll('[data-ann-id]');
+        for (const el of allSpans) {
+          const sid = el.dataset.annId;
+          if (sid && sid !== annId && ctx.annotations.includes(el.textContent.trim())) {
+            const sibling = annotations.find((a) => a.id === sid);
+            if (sibling && sibling.aiResult) {
+              showCachedResultModal(sibling.aiResult, spanEl);
+              return;
+            }
+          }
+        }
+      }
+    }
   });
 }
 
