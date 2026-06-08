@@ -1490,16 +1490,29 @@ function getToolbar() {
   if (_toolbar) return _toolbar;
   _toolbar = document.createElement('div');
   _toolbar.id = '__elt_toolbar';
+  _toolbar.classList.add('collapsed');
+  _toolbar.addEventListener('click', (e) => {
+    // 收起态时，点击工具栏自身（图标区域）展开
+    if (e.target === _toolbar && _toolbar.classList.contains('collapsed')) {
+      expandToolbar();
+    }
+  });
   _toolbarStats = document.createElement('span');
   _toolbarStats.style.cssText = 'color:#666;font-size:12px;';
   _toolbarBtn = document.createElement('button');
   _toolbarBtn.className = 'btn';
   _toolbarBtn.textContent = '🔍 一键分析全部';
-  _toolbarBtn.addEventListener('click', batchAnalyzeAll);
+  _toolbarBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    batchAnalyzeAll();
+  });
   const closeBtn = document.createElement('button');
   closeBtn.className = 'btn-close';
   closeBtn.textContent = '✕';
-  closeBtn.addEventListener('click', () => { _toolbar.classList.remove('show'); });
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    collapseToolbar();
+  });
   _toolbar.appendChild(_toolbarStats);
   _toolbar.appendChild(createDivider());
   _toolbar.appendChild(_toolbarBtn);
@@ -1513,6 +1526,31 @@ function createDivider() {
   const d = document.createElement('span');
   d.className = 'toolbar-divider';
   return d;
+}
+
+/** 展开工具栏为完整状态 */
+function expandToolbar() {
+  _toolbar.classList.remove('collapsed');
+  // 展开后监听外部点击，自动收起
+  document.addEventListener('click', collapseToolbarOnOutsideClick);
+}
+
+/** 收起工具栏为小图标 */
+function collapseToolbar() {
+  _toolbar.classList.add('collapsed');
+  document.removeEventListener('click', collapseToolbarOnOutsideClick);
+}
+
+/** 点击工具栏外部时收起 */
+function collapseToolbarOnOutsideClick(e) {
+  if (!_toolbar || !_toolbar.classList.contains('show')) return;
+  if (_toolbar.classList.contains('collapsed')) {
+    document.removeEventListener('click', collapseToolbarOnOutsideClick);
+    return;
+  }
+  if (!_toolbar.contains(e.target)) {
+    collapseToolbar();
+  }
 }
 
 function updateToolbarStats() {
@@ -1559,6 +1597,10 @@ let _batchRunning = false;
 
 async function batchAnalyzeAll() {
   if (_batchRunning) return;
+  // 若工具栏处于收起态，先展开让用户看到进度
+  if (_toolbar && _toolbar.classList.contains('collapsed')) {
+    expandToolbar();
+  }
   _batchRunning = true;
   const groups = collectBatchGroups();
   if (groups.length === 0) {
