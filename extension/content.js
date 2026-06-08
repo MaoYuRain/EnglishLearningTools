@@ -11,6 +11,7 @@ let enabled = false; // 默认关闭，用户在 popup 中手动开启
 let _dblClickFlag = false; // 双击标记，防止 mouseup 重复标注
 const _analysisState = new Map(); // annId -> { status: 'analyzing'|'done'|'error', result?, error? }
 let _toastTimer = null;
+let _annotationWatcher = null; // ankiuser.net/study 翻卡检测 MutationObserver
 
 // ===== 字符分类工具（与 annotator.js 保持一致，供 DOM 操作使用）=====
 
@@ -1761,6 +1762,141 @@ function restoreAnnotationsFromStorage() {
   });
 }
 
+// ===== SPA 翻页标注清除检测（ankiuser.net/study） =====
+
+/**
+ * AnkiWeb 翻卡场景精准处理
+ *
+ * Show Answer → 同卡，SvelteKit 重绘会销毁标注 span，需重新注入
+ * Again/Hard/Good/Easy → 翻新卡，清空所有（DOM + 内存 + storage）
+ */
+
+let _cachedAnnotations = null; // Show Answer 时预存的标注快照
+let _pendingShowAnswer = false; // Observer 跳过标志
+
+function setupAnnotationWatcher() {
+  if (_annotationWatcher) return;
+
+  // 1. MutationObserver：检测标注被 SvelteKit 清除后清理内存（仅非 Show Answer 场景）
+  let restoreTimer = null;
+  _annotationWatcher = new MutationObserver(() => {
+    if (_pendingShowAnswer) return; // Show Answer 过渡期跳过
+    if (restoreTimer) clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(() => {
+      if (_analysisState.size > 0 && document.querySelectorAll('[data-ann-id]').length === 0) {
+        _analysisState.clear();
+        updateToolbarStats();
+      }
+    }, 100);
+  });
+  _annotationWatcher.observe(document.body, { childList: true, subtree: true });
+
+  // 2. 按钮拦截（捕获阶段，在 SvelteKit 之前执行）
+  document.addEventListener('click', (e) => {
+    const ansarea = document.getElementById('ansarea');
+    if (!ansarea || !ansarea.contains(e.target)) return;
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const text = btn.textContent.trim();
+
+    if (text === 'Show Answer') {
+      // 同卡翻答案面：预存标注快照，稍后恢复
+      _pendingShowAnswer = true;
+      _cachedAnnotations = captureAnnotations();
+      updateToolbarStats(); // 先更新一次显示
+      scheduleRestore([300, 1000, 2500]); // 多次尝试，防 SvelteKit 覆盖
+      return;
+    }
+
+    // Again / Hard / Good / Easy → 翻新卡，清空一切
+    if (['Again', 'Hard', 'Good', 'Easy'].includes(text)) {
+      _pendingShowAnswer = false;
+      _cachedAnnotations = null;
+      clearForCardTransition();
+    }
+  }, true);
+}
+
+/** 捕获当前页面的标注快照 */
+function captureAnnotations() {
+  return Array.from(document.querySelectorAll('[data-ann-id]')).map((span) => ({
+    id: span.dataset.annId,
+    text: span.textContent,
+    type: span.className.replace('ann-', ''),
+  }));
+}
+
+/** 按延迟队列尝试恢复标注 */
+function scheduleRestore(delays) {
+  delays.forEach((delay) => {
+    setTimeout(() => {
+      if (document.querySelectorAll('[data-ann-id]').length > 0) return; // 已恢复
+      if (!_cachedAnnotations || _cachedAnnotations.length === 0) return; // 缓存被清
+      const count = injectAnnotationsFromCache();
+      if (count > 0) updateToolbarStats();
+    }, delay);
+  });
+  // 最长时间后释放标志
+  setTimeout(() => {
+    _pendingShowAnswer = false;
+    _cachedAnnotations = null;
+  }, delays[delays.length - 1] + 500);
+}
+
+/** 将缓存标注重新注入 DOM（文本匹配方式） */
+function injectAnnotationsFromCache() {
+  if (!_cachedAnnotations) return 0;
+  const textNodes = [];
+  const walker = document.createTreeWalker(
+    document.body, NodeFilter.SHOW_TEXT, null, false
+  );
+  let node;
+  while ((node = walker.nextNode())) textNodes.push(node);
+
+  let count = 0;
+  for (const ann of _cachedAnnotations) {
+    if (!ann.text) continue;
+    let found = false;
+    for (const textNode of textNodes) {
+      const content = textNode.textContent;
+      const idx = content.indexOf(ann.text);
+      if (idx === -1) continue;
+      found = true;
+      try {
+        const range = document.createRange();
+        range.setStart(textNode, idx);
+        range.setEnd(textNode, idx + ann.text.length);
+        highlightRange(range, ann.id, ann.type);
+        count++;
+      } catch (e) {
+        console.warn('[ELT] cache restore failed:', ann.id, e.message);
+      }
+      break;
+    }
+    if (!found) console.warn('[ELT] text not found in DOM:', ann.text);
+  }
+  return count;
+}
+
+/** 翻新卡前清空所有标注数据 */
+function clearForCardTransition() {
+  // 清除 DOM 标注
+  document.querySelectorAll('[data-ann-id]').forEach((span) => {
+    const parent = span.parentNode;
+    if (parent) {
+      const textNode = document.createTextNode(span.textContent);
+      parent.replaceChild(textNode, span);
+      parent.normalize();
+    }
+  });
+  // 清除内存
+  _analysisState.clear();
+  // 清除 storage（当前 URL 下的所有标注数据）
+  chrome.storage.local.remove(window.location.href, () => {
+    updateToolbarStats();
+  });
+}
+
 // ===== 初始化 =====
 function init() {
   // 从 storage 恢复标注模式状态
@@ -1793,6 +1929,11 @@ function init() {
       scheduleHideAiButton();
     }
   }, true);
+
+  // ankiuser.net/study 页面：监听 DOM 变化检测翻卡导致的标注清除
+  if (window.location.hostname === 'ankiuser.net' && window.location.pathname.startsWith('/study')) {
+    setupAnnotationWatcher();
+  }
 }
 
 // ===== 鼠标事件 — 划词自动静默标注 =====
