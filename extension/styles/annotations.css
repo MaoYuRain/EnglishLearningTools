@@ -820,3 +820,87 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+/* ===== Anki 卡片选择列表 ===== */
+.anki-card-list {
+  border-top: 1px solid #e0e0e0;
+  background: #fafafa;
+}
+.anki-card-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid #eee;
+  cursor: default;
+}
+.anki-card-row:hover {
+  background: #f0f4f0;
+}
+.anki-card-row-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.anki-card-cb {
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.anki-card-front {
+  font-weight: 600;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+  flex-shrink: 1;
+  min-width: 60px;
+}
+.anki-card-sep {
+  color: #ccc;
+  flex-shrink: 0;
+  user-select: none;
+}
+.anki-card-back {
+  color: #555;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+.anki-card-import-btn {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid #27ae60;
+  border-radius: 4px;
+  background: transparent;
+  color: #27ae60;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+  line-height: 1.5;
+}
+.anki-card-import-btn:hover {
+  background: #27ae60;
+  color: #fff;
+}
+.anki-card-import-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.anki-card-import-btn.success {
+  background: #27ae60;
+  color: #fff;
+}
+.anki-card-import-btn.failed {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}

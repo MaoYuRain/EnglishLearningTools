@@ -188,11 +188,11 @@ describe('enhanceAnkiCodeBlocks — Anki 代码块增强', () => {
     const html = window.__ELT_TEST__.enhanceAnkiCodeBlocks(input);
     expect(html).toContain('ai-anki-block');
     expect(html).toContain('ai-anki-copy-btn');
-    expect(html).toContain('ai-anki-import-btn');
+    expect(html).toContain('anki-import-selected-btn');
     expect(html).toContain('ai-anki-actions');
     expect(html).toContain('anki.txt');
     expect(html).toContain('复制');
-    expect(html).toContain('导入牌组');
+    expect(html).toContain('导入选中');
     // 内容保留
     expect(html).toContain('hello\tworld');
   });
@@ -284,8 +284,8 @@ describe('完整 AI 响应渲染', () => {
     expect(html).toContain('ai-anki-block');
     expect(html).toContain('anki.txt');
     expect(html).toContain('ai-anki-copy-btn');
-    expect(html).toContain('ai-anki-import-btn');
-    expect(html).toContain('导入牌组');
+    expect(html).toContain('anki-import-selected-btn');
+    expect(html).toContain('导入选中');
     // 代码内容保留
     expect(html).toContain('stakeholder\t');
     expect(html).toContain('mitigate the impact');

@@ -829,13 +829,29 @@ function showAiResultModal(analysis, spanEl) {
     });
   });
 
-  // Anki 导入按钮
-  var ankiImportBtns = overlay.querySelectorAll('.ai-anki-import-btn');
-  ankiImportBtns.forEach(function (btn) {
+  // 批量导入选中按钮（替换旧导入牌组）
+  overlay.querySelectorAll('.anki-import-selected-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var blockEl = btn.closest('.ai-anki-block');
-      importAnkiCards(btn, blockEl);
+      importSelectedCards(blockEl);
     });
+  });
+  // 单卡导入按钮
+  overlay.querySelectorAll('.anki-card-import-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      importSingleCard(btn.dataset.front, btn.dataset.back, btn);
+    });
+  });
+  // 复选框 → 实时更新计数
+  overlay.querySelectorAll('.anki-card-cb').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      var blockEl = cb.closest('.ai-anki-block');
+      updateSelectedCount(blockEl);
+    });
+  });
+  // 初始化计数
+  overlay.querySelectorAll('.ai-anki-block').forEach(function (blockEl) {
+    updateSelectedCount(blockEl);
   });
 
   document.documentElement.appendChild(overlay);
@@ -931,13 +947,25 @@ function showCachedResultModal(analysis, spanEl) {
     });
   });
 
-  // Anki 导入按钮（与 showAiResultModal 对应）
-  var importBtns = overlay.querySelectorAll('.ai-anki-import-btn');
-  importBtns.forEach(function (btn) {
+  // 批量导入选中按钮（与 showAiResultModal 对应）
+  overlay.querySelectorAll('.anki-import-selected-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var blockEl = btn.closest('.ai-anki-block');
-      importAnkiCards(btn, blockEl);
+      importSelectedCards(blockEl);
     });
+  });
+  overlay.querySelectorAll('.anki-card-import-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      importSingleCard(btn.dataset.front, btn.dataset.back, btn);
+    });
+  });
+  overlay.querySelectorAll('.anki-card-cb').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      updateSelectedCount(cb.closest('.ai-anki-block'));
+    });
+  });
+  overlay.querySelectorAll('.ai-anki-block').forEach(function (blockEl) {
+    updateSelectedCount(blockEl);
   });
 
   document.documentElement.appendChild(overlay);
@@ -1033,12 +1061,25 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
     });
   });
 
-  // Anki 导入按钮
-  overlay.querySelectorAll('.ai-anki-import-btn').forEach((btn) => {
+  // 批量导入选中按钮
+  overlay.querySelectorAll('.anki-import-selected-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const blockEl = btn.closest('.ai-anki-block');
-      importAnkiCards(btn, blockEl);
+      importSelectedCards(blockEl);
     });
+  });
+  overlay.querySelectorAll('.anki-card-import-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      importSingleCard(btn.dataset.front, btn.dataset.back, btn);
+    });
+  });
+  overlay.querySelectorAll('.anki-card-cb').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      updateSelectedCount(cb.closest('.ai-anki-block'));
+    });
+  });
+  overlay.querySelectorAll('.ai-anki-block').forEach((blockEl) => {
+    updateSelectedCount(blockEl);
   });
 
   document.documentElement.appendChild(overlay);
@@ -1222,13 +1263,43 @@ function enhanceAnkiCodeBlocks(html) {
       header.innerHTML = '<span>anki.txt</span>' +
         '<div class="ai-anki-actions">' +
           '<button class="ai-anki-copy-btn">复制</button>' +
-          '<button class="ai-anki-import-btn">导入牌组</button>' +
+          '<button class="anki-import-selected-btn">导入选中</button>' +
         '</div>';
 
       ankiBlock.appendChild(header);
-      // 将 <pre> 移入 anki-block
+      // 先替换原 <pre> 为 anki-block，再将 <pre> 移入
       pre.parentNode.replaceChild(ankiBlock, pre);
+      pre.style.display = 'none';
       ankiBlock.appendChild(pre);
+
+      // 解析 TSV 并逐行渲染为可选卡片列表
+      var lines = text.split('\n').filter(function (l) { return l.indexOf('\t') !== -1; });
+      if (lines.length > 0) {
+        var list = document.createElement('div');
+        list.className = 'anki-card-list';
+        for (var li = 0; li < lines.length; li++) {
+          var line = lines[li];
+          var tabIdx = line.indexOf('\t');
+          var front = line.substring(0, tabIdx);
+          var back = line.substring(tabIdx + 1);
+          var frontEsc = escapeHtml(front);
+          var backEsc = escapeHtml(back);
+
+          var row = document.createElement('div');
+          row.className = 'anki-card-row';
+          row.innerHTML =
+            '<label class="anki-card-row-inner">' +
+              '<input type="checkbox" class="anki-card-cb" checked data-front="' + frontEsc.replace(/"/g, '&quot;') + '" data-back="' + backEsc.replace(/"/g, '&quot;') + '">' +
+              '<span class="anki-card-front">' + frontEsc + '</span>' +
+              '<span class="anki-card-sep">—</span>' +
+              '<span class="anki-card-back">' + backEsc + '</span>' +
+            '</label>' +
+            '<button class="anki-card-import-btn" data-front="' + frontEsc.replace(/"/g, '&quot;') + '" data-back="' + backEsc.replace(/"/g, '&quot;') + '">导入</button>';
+
+          list.appendChild(row);
+        }
+        ankiBlock.appendChild(list);
+      }
     }
   }
 
@@ -1248,6 +1319,36 @@ function escapeHtml(str) {
 }
 
 /**
+ * 从 storage 读取 Anki 配置（ankiUrl + defaultDeck），未配置时弹窗提示用户输入
+ * @returns {Promise<{ankiUrl: string, deckName: string}|null>}
+ */
+async function readAnkiConfig() {
+  var items = await chrome.storage.sync.get({
+    ankiUrl: 'http://localhost:8765',
+    defaultDeck: '',
+  });
+  if (!items.defaultDeck) {
+    items.defaultDeck = prompt('请输入目标 Anki 牌组名称:', 'English::Reading');
+    if (!items.defaultDeck) return null;
+  }
+  return { ankiUrl: items.ankiUrl, deckName: items.defaultDeck };
+}
+
+/**
+ * 更新 .anki-import-selected-btn 按钮文字为 "导入选中 (N/M)"
+ * @param {HTMLElement} blockEl .ai-anki-block 元素
+ */
+function updateSelectedCount(blockEl) {
+  var cbs = blockEl.querySelectorAll('.anki-card-cb');
+  var checked = blockEl.querySelectorAll('.anki-card-cb:checked').length;
+  var btn = blockEl.querySelector('.anki-import-selected-btn');
+  if (btn) {
+    btn.textContent = '导入选中 (' + checked + '/' + cbs.length + ')';
+    btn.disabled = checked === 0;
+  }
+}
+
+/**
  * 将 Anki 代码块中的卡片导入到指定牌组（通过 AnkiConnect）
  * @param {HTMLElement} btn 导入按钮元素
  * @param {HTMLElement} blockEl .ai-anki-block 元素
@@ -1258,21 +1359,13 @@ async function importAnkiCards(btn, blockEl) {
   var text = pre.textContent.trim();
   if (!text) return;
 
-  // 1. 从 storage 读取 Anki 配置（用户已在选项页配置）
-  var items = await chrome.storage.sync.get({
-    ankiUrl: 'http://localhost:8765',
-    defaultDeck: '',
-  });
-  var ankiUrl = items.ankiUrl;
-  var deckName = items.defaultDeck;
+  // 1. 读取 Anki 配置
+  var config = await readAnkiConfig();
+  if (!config) return;
+  var ankiUrl = config.ankiUrl;
+  var deckName = config.deckName;
 
-  // 2. 如果没有默认牌组，提示用户输入
-  if (!deckName) {
-    deckName = prompt('请输入目标 Anki 牌组名称:', 'English::Reading');
-    if (!deckName) return;
-  }
-
-  // 3. 解析 TSV → Anki notes（每行一个卡片，Tab 分隔 Front/Back）
+  // 2. 解析 TSV → Anki notes（每行一个卡片，Tab 分隔 Front/Back）
   var lines = text.split('\n').filter(function (line) { return line.indexOf('\t') !== -1; });
   var notes = lines.map(function (line) {
     var tabIdx = line.indexOf('\t');
@@ -1325,6 +1418,120 @@ async function importAnkiCards(btn, blockEl) {
     btn.className = 'ai-anki-import-btn';
     btn.disabled = false;
   }, 3000);
+}
+
+/**
+ * 导入选中的卡片（勾选的卡片）— 替换旧的 "导入牌组" 功能
+ * @param {HTMLElement} blockEl .ai-anki-block 元素
+ */
+async function importSelectedCards(blockEl) {
+  var checkboxes = blockEl.querySelectorAll('.anki-card-cb:checked');
+  if (checkboxes.length === 0) return;
+
+  var config = await readAnkiConfig();
+  if (!config) return;
+  var ankiUrl = config.ankiUrl;
+  var deckName = config.deckName;
+
+  var notes = Array.from(checkboxes).map(function (cb) {
+    return {
+      deckName: deckName,
+      modelName: 'Basic',
+      fields: {
+        Front: cb.dataset.front,
+        Back: cb.dataset.back,
+      },
+      tags: ['english-learning-tools'],
+    };
+  });
+
+  var btn = blockEl.querySelector('.anki-import-selected-btn');
+  var originalText = btn.textContent;
+  btn.textContent = '导入中...';
+  btn.disabled = true;
+
+  try {
+    var data = await chrome.runtime.sendMessage({
+      action: 'ankiRequest',
+      ankiUrl: ankiUrl,
+      body: {
+        action: 'addNotes',
+        version: 6,
+        params: { notes: notes },
+      },
+    });
+    if (data.error) {
+      btn.textContent = '✗ ' + data.error;
+      btn.className = 'anki-import-selected-btn failed';
+    } else {
+      var imported = Array.isArray(data.result)
+        ? data.result.filter(function (id) { return id !== null; }).length
+        : 0;
+      btn.textContent = '✓ 已导入 ' + imported + '/' + notes.length;
+      btn.className = 'anki-import-selected-btn success';
+    }
+  } catch (err) {
+    btn.textContent = '✗ 连接失败';
+    btn.className = 'anki-import-selected-btn failed';
+  }
+
+  setTimeout(function () {
+    btn.textContent = originalText;
+    btn.className = 'anki-import-selected-btn';
+    btn.disabled = false;
+  }, 3000);
+}
+
+/**
+ * 导入单张卡片（点击卡片行后面的 "导入" 按钮）
+ * @param {string} front 卡片正面
+ * @param {string} back 卡片背面
+ * @param {HTMLElement} importBtn 卡片行上的导入按钮
+ */
+async function importSingleCard(front, back, importBtn) {
+  var config = await readAnkiConfig();
+  if (!config) return;
+  var ankiUrl = config.ankiUrl;
+  var deckName = config.deckName;
+
+  var notes = [{
+    deckName: deckName,
+    modelName: 'Basic',
+    fields: { Front: front, Back: back },
+    tags: ['english-learning-tools'],
+  }];
+
+  var originalText = importBtn.textContent;
+  importBtn.textContent = '导入中...';
+  importBtn.disabled = true;
+
+  try {
+    var data = await chrome.runtime.sendMessage({
+      action: 'ankiRequest',
+      ankiUrl: ankiUrl,
+      body: {
+        action: 'addNotes',
+        version: 6,
+        params: { notes: notes },
+      },
+    });
+    if (data.error) {
+      importBtn.textContent = '✗ 失败';
+      importBtn.className = 'anki-card-import-btn failed';
+    } else {
+      importBtn.textContent = '✓ 已导入';
+      importBtn.className = 'anki-card-import-btn success';
+    }
+  } catch (err) {
+    importBtn.textContent = '✗ 失败';
+    importBtn.className = 'anki-card-import-btn failed';
+  }
+
+  setTimeout(function () {
+    importBtn.textContent = originalText;
+    importBtn.className = 'anki-card-import-btn';
+    importBtn.disabled = false;
+  }, 2000);
 }
 
 /**
