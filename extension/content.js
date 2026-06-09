@@ -1071,7 +1071,7 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
   const chunkHtml = enhanceAnkiCodeBlocks(renderMarkdownToHtml(chunkResult));
 
   const ctx = collectAnnotationContext(spanEl);
-  const ctxHtml = buildContextHtml(ctx, spanEl.textContent.trim());
+  const ctxHtml = buildContextHtml(ctx);
 
   overlay.innerHTML = `
     <div id="__elt_ai_modal">
@@ -1163,7 +1163,6 @@ function showSentenceTabModal(structureResult, chunkResult, spanEl, isCached) {
 
   document.documentElement.appendChild(overlay);
   _aiModalOverlay = overlay;
-  setTimeout(() => scrollToAnnotationInModal(overlay, spanEl.textContent.trim()), 100);
 }
 
 /**
