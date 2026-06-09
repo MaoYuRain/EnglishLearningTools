@@ -1896,6 +1896,7 @@ function collectBatchGroups() {
     sentenceAnnIds.forEach((aid) => processedIds.add(aid));
     groups.push({
       sentenceText: ctx.sentenceText,
+      contextText: ctx.contextText,
       toBeExplainedList: ctx.annotations,
       toBeExplainedSentence: type === 'sentence' ? ctx.sentenceText : '',
       annotationIds: sentenceAnnIds,
@@ -1938,8 +1939,16 @@ async function batchAnalyzeAll() {
         toBeExplainedList: group.toBeExplainedList,
         toBeExplainedSentence: group.toBeExplainedSentence,
       };
-      const callWithRetry = (retries = 1) =>
-        ELT_API.callAiAnalyze(apiParams)
+      const callWithRetry = (retries = 1) => {
+        const analyzePromise = group.toBeExplainedSentence
+          ? Promise.all([
+              ELT_API.callSentenceAnalyze(group.sentenceText, group.contextText),
+              ELT_API.callAiAnalyze(apiParams),
+            ]).then(([structureResult, chunkResult]) =>
+              JSON.stringify({ type: 'sentence', structureResult, chunkResult })
+            )
+          : ELT_API.callAiAnalyze(apiParams);
+        return analyzePromise
           .then((analysis) => {
             group.annotationIds.forEach((annId) => saveAiResultToStorage(annId, analysis));
             updateBatchItemStatus(index, 'done');
@@ -1949,6 +1958,7 @@ async function batchAnalyzeAll() {
             updateBatchItemStatus(index, 'error');
             errors.push({ sentence: group.sentenceText.slice(0, 50), error: err.message || '分析失败' });
           });
+      };
       const promise = callWithRetry().finally(() => {
         inFlight.delete(promise);
         completed++;
