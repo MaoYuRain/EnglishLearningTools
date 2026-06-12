@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>手动文本标注 - English Learning Tools</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <div class="grid">
+      <!-- ===== Sidebar ===== -->
+      <div class="sidebar" id="sidebar">
+        <div class="sidebar-shell">
+          <div class="sidebar-toggle-bar">
+            <button id="sidebarToggleBtn" class="sidebar-toggle-btn" aria-label="切换侧栏">☰</button>
+          </div>
+          <div class="sidebar-body" id="sidebarBody">
+
+            <!-- Panel: 文本输入 -->
+            <div class="panel">
+              <div class="panel-body">
+                <h1>📖 手动标注</h1>
+                <p class="sub">粘贴英文文本到下方，加载后即可在阅读区选中标注。</p>
+              </div>
+              <div class="panel-body" style="padding-top:0;">
+                <div class="row">
+                  <div class="grow">
+                    <label for="headlineInput">标题（可选，用于导出文件名）</label>
+                    <input id="headlineInput" type="text" placeholder="例如：How to improve communication at work">
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="grow">
+                    <label for="sourceInput">英文文本</label>
+                    <textarea id="sourceInput" placeholder="把英文文本粘贴到这里…"></textarea>
+                  </div>
+                </div>
+                <div class="toolbar">
+                  <button id="loadBtn">📥 加载文本</button>
+                  <button id="clearBtn" class="danger">🗑️ 清空</button>
+                  <button id="importJsonBtn" class="secondary">📂 导入 JSON</button>
+                  <input id="importJsonInput" type="file" accept="application/json,.json" hidden>
+                </div>
+                <div class="pillbar">
+                  <label class="toggle"><input id="bulkMode" type="checkbox"> 🚀 批量标记</label>
+                </div>
+                <div class="legend">
+                  <div><span class="chip word">🟡 生词</span> 选中 1 个单词自动标记。</div>
+                  <div><span class="chip phrase">🔵 词组</span> 选中多个单词自动标记为词组。</div>
+                  <div><span class="chip sentence">🟢 长难句</span> 末尾带标点且词数较多时自动标记。</div>
+                </div>
+                <div class="hint">💡 选中文字自动标注。双击已标注内容编辑。</div>
+              </div>
+            </div>
+
+            <!-- Panel: 批量分析 -->
+            <div class="panel">
+              <div class="panel-body">
+                <h2>AI 分析</h2>
+                <div class="toolbar">
+                  <button id="batchAnalyzeBtn" class="success">🤖 批量分析</button>
+                </div>
+                <div id="batchProgress" class="batch-progress hidden">
+                  <div class="batch-progress-bar"><div id="batchProgressFill" class="batch-progress-fill"></div></div>
+                  <span id="batchProgressText" class="batch-progress-text">分析中…</span>
+                  <div id="batchResults" class="batch-results hidden"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel: 标注列表 -->
+            <div class="panel">
+              <div class="panel-body">
+                <div class="collapsible-header">
+                  <div class="details-head">
+                    <h2>标注列表</h2>
+                    <span id="annotationCountLabel" class="muted">0 条</span>
+                  </div>
+                  <button id="annotationToggleBtn" class="secondary">展开</button>
+                </div>
+                <div id="annotationSectionContent" class="section-content hidden" style="margin-top:12px;">
+                  <div id="annotationList" class="annotation-list"></div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== 右侧阅读区 ===== -->
+      <div class="reader-wrap">
+        <div class="sticky-actions">
+          <div class="panel">
+            <div class="panel-body">
+              <div class="stats">
+                <div class="stat"><div class="label">总字数</div><div id="statWords" class="num">0</div></div>
+                <div class="stat"><div class="label">生词</div><div id="statWordCount" class="num">0</div></div>
+                <div class="stat"><div class="label">词组</div><div id="statPhraseCount" class="num">0</div></div>
+                <div class="stat"><div class="label">长难句</div><div id="statSentenceCount" class="num">0</div></div>
+                <div class="stat"><div class="label">覆盖率</div><div id="statCoverage" class="num">0%</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body">
+            <div class="details-head">
+              <h2>阅读区域</h2>
+              <div class="reader-controls">
+                <button id="fontDecreaseBtn" class="font-btn" title="缩小字号">A⁻</button>
+                <span id="fontSizeLabel" class="font-size-label">16</span>
+                <button id="fontIncreaseBtn" class="font-btn" title="放大字号">A⁺</button>
+              </div>
+              <span id="readerStatus" class="muted">未加载文本</span>
+            </div>
+            <div id="reader" class="reader empty" tabindex="0">
+              <div>粘贴文本到左侧，点击「加载文本」后显示在这里。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: 导出 -->
+        <div class="panel">
+          <div class="panel-body">
+            <h2>导出</h2>
+            <div class="toolbar">
+              <button id="copyTxtBtn" class="secondary">📋 复制到剪贴板</button>
+              <button id="downloadTxtBtn">💾 下载 TXT</button>
+              <button id="exportJsonBtn" class="secondary">⬇️ 导出 JSON</button>
+              <button id="copyJsonBtn" class="ghost">📄 复制 JSON</button>
+            </div>
+            <div class="hint" style="margin-top:8px;">
+              导出格式：AI 提示词前缀 + 原文 + 按句子分组的标注列表。
+            </div>
+            <div id="saveStatus" class="status" style="margin-top:10px;"></div>
+            <div class="footer-note">草稿自动保存至 chrome.storage，刷新页面后自动恢复。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="copyToast" class="copy-toast">已复制</div>
+
+  <!-- 编辑弹窗 -->
+  <div id="modalMask" class="modal-mask">
+    <div class="modal">
+      <div class="panel-body">
+        <h2>编辑标注</h2>
+        <div class="row" style="margin-top:12px;">
+          <div class="grow">
+            <label>已标注文本</label>
+            <div id="modalText" class="annotation-main" style="padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fafcff;"></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="grow">
+            <label for="modalType">标注类型</label>
+            <select id="modalType">
+              <option value="word">生词</option>
+              <option value="phrase">词组</option>
+              <option value="sentence">长难句</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="grow">
+            <label for="modalNote">备注（可选）</label>
+            <textarea id="modalNote" placeholder="例如：这个短语在 UK 职场里怎么说更自然？"></textarea>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:14px;">
+          <button id="modalSaveBtn" class="success">💾 保存修改</button>
+          <button id="modalDeleteBtn" class="danger">🗑️ 删除</button>
+          <button id="modalBulkDeleteBtn" class="ghost">批量删除同名</button>
+          <button id="modalCancelBtn" class="secondary">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 分析结果弹窗（结构对齐 content.js） -->
+  <div id="__elt_ai_modal_overlay" style="display:none;">
+    <div id="__elt_ai_modal">
+      <div class="ai-modal-header">
+        <h2>🤖 AI 分析结果</h2>
+        <button id="__elt_ai_modal_close" class="ai-modal-close-btn" title="关闭">✕</button>
+      </div>
+      <div id="aiModalBody" class="ai-modal-body"></div>
+      <div class="ai-modal-footer">
+        <button id="__elt_ai_modal_btn_close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../lib/api.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

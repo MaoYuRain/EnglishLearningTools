@@ -29,14 +29,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     chrome.runtime.openOptionsPage();
   });
 
-  // ----- 打开标注列表 -----
-  document.getElementById('openReview').addEventListener('click', () => {
-    // TODO: 打开标注列表页
-    chrome.tabs.sendMessage(tab.id, { action: 'getAnnotations' }, (res) => {
-      if (res?.ids) {
-        alert(`当前页面有 ${res.ids.length} 个标注`);
-      }
-    });
+  // ----- 打开手动标注页（PDF / 图片文本标注） -----
+  document.getElementById('openManualAnnotator').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('text-annotator/index.html') });
   });
 
   // ----- 清除所有标注 -----
