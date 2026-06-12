@@ -1032,6 +1032,8 @@ async function batchAnalyzeAll() {
       return aCtx.sentenceStart === ctx.sentenceStart && aCtx.sentenceEnd === ctx.sentenceEnd;
     });
     groupAnns.forEach(a => processed.add(a.id));
+    // 跳过整组都已缓存的分析
+    if (groupAnns.every(a => state.aiResults[a.id])) continue;
     const hasSentence = groupAnns.some(a => a.type === 'sentence');
     groups.push({
       sentenceText: ctx.text,
