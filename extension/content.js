@@ -1915,17 +1915,39 @@ async function batchAnalyzeAll() {
     expandToolbar();
   }
   _batchRunning = true;
+  const url = window.location.href;
   const groups = collectBatchGroups();
   if (groups.length === 0) {
     showBatchToast('请先在页面上标注文本', 'warn');
     _batchRunning = false;
     return;
   }
+
+  // 读取 storage，过滤已缓存的组（全组均已 aiResult 则跳过）
+  const items = await new Promise((resolve) => chrome.storage.local.get(url, resolve));
+  const annotations = items[url] || [];
+  let filteredGroups = groups.filter((g) =>
+    !g.annotationIds.every((id) => {
+      const ann = annotations.find((a) => a.id === id);
+      return ann && ann.aiResult;
+    })
+  );
+  const skippedCount = groups.length - filteredGroups.length;
+
+  if (filteredGroups.length === 0) {
+    showBatchToast('所有标注已完成分析', 'success');
+    _batchRunning = false;
+    return;
+  }
+
+  // 内存暂存分析结果，最后一次性写入 storage，避免并发写竞态
+  const resultsMap = new Map();
+
   _toolbarBtn.disabled = true;
   _toolbarBtn.textContent = '分析中...';
-  showBatchProgress(groups);
+  showBatchProgress(filteredGroups);
   const CONCURRENCY = 5;
-  const queue = groups.map((g, i) => ({ group: g, index: i }));
+  const queue = filteredGroups.map((g, i) => ({ group: g, index: i }));
   const inFlight = new Set();
   let completed = 0;
   const errors = [];
@@ -1949,7 +1971,7 @@ async function batchAnalyzeAll() {
           : ELT_API.callAiAnalyze(apiParams);
         return analyzePromise
           .then((analysis) => {
-            group.annotationIds.forEach((annId) => saveAiResultToStorage(annId, analysis));
+            group.annotationIds.forEach((annId) => resultsMap.set(annId, analysis));
             updateBatchItemStatus(index, 'done');
           })
           .catch((err) => {
@@ -1962,21 +1984,45 @@ async function batchAnalyzeAll() {
         inFlight.delete(promise);
         completed++;
         const counter = document.getElementById('__elt_batch_counter');
-        if (counter) counter.textContent = `${completed}/${groups.length}`;
-        _toolbarBtn.textContent = `分析中 ${completed}/${groups.length}`;
+        if (counter) counter.textContent = `${completed}/${filteredGroups.length}`;
+        _toolbarBtn.textContent = `分析中 ${completed}/${filteredGroups.length}`;
       });
       inFlight.add(promise);
     }
     if (inFlight.size > 0) await Promise.race(inFlight);
   }
   removeBatchProgress();
+
+  // 批量写入所有分析结果（避免并发写 storage 的竞态）
+  if (resultsMap.size > 0) {
+    chrome.storage.local.get(url, (items) => {
+      const allAnnotations = items[url] || [];
+      let updated = false;
+      for (const [annId, analysis] of resultsMap) {
+        const found = allAnnotations.find((a) => a.id === annId);
+        if (found) {
+          found.aiResult = analysis;
+          found.updatedAt = new Date().toISOString();
+          updated = true;
+        }
+      }
+      if (updated) {
+        chrome.storage.local.set({ [url]: allAnnotations });
+      }
+    });
+  }
+
   _toolbarBtn.disabled = false;
   _toolbarBtn.textContent = '🔍 一键分析全部';
   _batchRunning = false;
+  const analyzedCount = filteredGroups.length;
   if (errors.length === 0) {
-    completeAnalysisStatus('批量分析完成！共分析 ' + groups.length + ' 个句子', 'success');
+    const msg = skippedCount > 0
+      ? `批量分析完成！共分析 ${analyzedCount} 个句子，${skippedCount} 组已缓存跳过`
+      : `批量分析完成！共分析 ${analyzedCount} 个句子`;
+    completeAnalysisStatus(msg, 'success');
   } else {
-    showBatchErrorModal(groups.length - errors.length, groups.length, errors);
+    showBatchErrorModal(analyzedCount - errors.length, analyzedCount, errors);
   }
 }
 

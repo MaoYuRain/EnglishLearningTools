@@ -616,6 +616,9 @@ function createAiButton() {
       showCachedResultModal(st.result, _currentAnnEl);
     } else if (st?.status === 'analyzing') {
       return; // debounce
+    } else if (annId && state.aiResults[annId]) {
+      // 批量分析的结果：_analysisState 未记录但 state.aiResults 有缓存
+      showCachedResultModal(state.aiResults[annId].analysis, _currentAnnEl);
     } else {
       handleAiAnalysis(_currentAnnEl);
     }
@@ -640,8 +643,14 @@ function showAiButton(annEl) {
     btn.textContent = '🔄 重新分析';
     btn.classList.remove('loading');
   } else {
-    btn.textContent = '🤖 AI 分析';
-    btn.classList.remove('loading');
+    // 批量分析的结果：_analysisState 无条目但 state.aiResults 有缓存
+    if (annId && state.aiResults[annId]) {
+      btn.textContent = '✅ 查看结果';
+      btn.classList.remove('loading');
+    } else {
+      btn.textContent = '🤖 AI 分析';
+      btn.classList.remove('loading');
+    }
   }
 
   // Position below the annotation
@@ -1145,8 +1154,7 @@ function hideBatchProgressUI() {
 function showBatchComplete(ok, total, errors) {
   if (errors.length === 0) {
     completeAnalysisStatus('批量分析完成！共分析 ' + total + ' 组句子', 'success');
-    showStatus(`✅ 批量分析完成！共分析 ${total} 组句子。`);
-    showAllAiResults();
+    showStatus(`✅ 批量分析完成！共分析 ${total} 组句子。请悬停标注并点击 "✅ 查看结果" 查看。`);
   } else {
     completeAnalysisStatus('分析完成 ' + ok + '/' + total + '，' + errors.length + ' 组失败', 'error');
     showStatus(`⚠️ 分析完成：成功 ${ok}/${total}，${errors.length} 组失败。`, 'error');
