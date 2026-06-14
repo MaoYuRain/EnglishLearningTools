@@ -1811,6 +1811,17 @@ function bindEvents() {
   els.reader.addEventListener('mouseup', () => setTimeout(handleSelection, 0));
   els.reader.addEventListener('touchend', () => setTimeout(handleSelection, 0));
 
+  // Reader single-click → 有缓存结果时直接弹窗显示
+  els.reader.addEventListener('click', (event) => {
+    if (event.target.closest('#__elt_ai_btn')) return;
+    const annEl = event.target.closest('[data-ann-id]');
+    if (!annEl) return;
+    const annId = annEl.dataset.annId;
+    if (annId && state.aiResults[annId]) {
+      showCachedResultModal(state.aiResults[annId].analysis, annEl);
+    }
+  });
+
   // Reader double-click → edit annotation
   els.reader.addEventListener('dblclick', (event) => {
     const annEl = event.target.closest('.ann');
